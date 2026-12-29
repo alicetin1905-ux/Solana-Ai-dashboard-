@@ -18,6 +18,14 @@
 | System | Source health, rate limits, background tasks, event log |
 | Settings | Every parameter with its purpose, default and range, and a change log |
 
+## Start-up sequence
+
+Opening the app plays a short sequence of about six seconds: the logo powers on, the systems warm up, and the dashboard opens. **The checks are real.** A line turns green only when the server reports that part as working. A problem is shown in amber, and after 12 seconds the dashboard opens anyway.
+
+It plays once per browser tab. Press **Skip** or Escape to leave it. Under Settings, Display, you can replay it or switch it off. With reduced motion it is brief and still.
+
+The Solana logo is a trademark of its owner. This project is independent and not affiliated with Solana.
+
 ## Reading it
 
 - **A dash means the value was not observed.** It never means zero.

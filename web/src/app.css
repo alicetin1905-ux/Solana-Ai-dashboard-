@@ -45,3 +45,18 @@
 @keyframes shimmer { 50% { opacity: .45; } } .skeleton { background: var(--color-raised); border-radius: 8px; animation: shimmer 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 .reduce-motion *, .reduce-motion *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+
+/* --- start-up sequence --- */
+@property --iris { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+.boot { position: fixed; inset: 0; z-index: 60; overflow: hidden auto; background: radial-gradient(90% 60% at 50% 33%, #131328 0%, #0a0d14 62%); }
+.boot:focus { outline: none; }
+.boot-core { position: relative; min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: clamp(72px, 19vh, 190px) 24px 56px; }
+.boot-glow { position: absolute; inset: -45%; background: radial-gradient(closest-side, rgb(153 69 255 / .42), rgb(20 241 149 / .13) 55%, transparent); }
+.boot-ring { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 2px solid #14f195; transform: translate(-50%, -50%) scale(.5); opacity: 0; animation: boot-ring .95s cubic-bezier(.1, .7, .3, 1) both; }
+@keyframes boot-ring { from { opacity: .85; } to { opacity: 0; transform: translate(-50%, -50%) scale(4.2); } }
+.boot-pulse { stroke-dasharray: 9 100; stroke-dashoffset: 9; animation: boot-pulse 1.5s cubic-bezier(.4, 0, .7, 1) infinite; }
+@keyframes boot-pulse { to { stroke-dashoffset: -100; } }
+.boot-sheen { transform: skewX(-24deg); animation: boot-sheen .8s ease-in-out both; } @keyframes boot-sheen { to { transform: translateX(720px) skewX(-24deg); } }
+.boot-out { pointer-events: none; mask-image: radial-gradient(circle at 50% 33%, transparent var(--iris), #000 calc(var(--iris) + 14%)); animation: boot-iris .85s cubic-bezier(.65, 0, .3, 1) both; }
+@keyframes boot-iris { from { --iris: -14%; } to { --iris: 115%; } }
+@media (max-height: 760px) { .boot-core { padding-top: 64px; } }

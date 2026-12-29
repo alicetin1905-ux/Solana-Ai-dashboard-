@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 const errors: string[] = [];
-test.beforeEach(({ page }) => { errors.length = 0; page.on('pageerror', (e) => { errors.push(e.message); }); });
+test.beforeEach(async ({ page }, info) => { errors.length = 0; if (!info.title.startsWith('start-up')) await page.addInitScript(() => { sessionStorage.setItem('lab.booted', '1'); }); page.on('pageerror', (e) => { errors.push(e.message); }); });
 test.afterEach(() => { expect(errors).toEqual([]); });
 const open = async (page: Page, path: string, heading: string) => { await page.goto(`/#/${path}`); await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible(); };
 
@@ -49,4 +49,19 @@ test('a lost connection is shown, never hidden', async ({ page }) => {
 
 test('a failing request shows its error and a retry', async ({ page }) => {
   let fail = true; await page.route('**/api/security', (r) => (fail ? r.fulfill({ status: 500, json: { error: 'database offline' } }) : r.continue())); await open(page, 'security', 'Security and rug monitor'); await expect(page.getByRole('alert')).toContainText('database offline'); fail = false; await page.getByRole('button', { name: 'Try again' }).click(); await expect(page.getByRole('heading', { name: 'Verdicts' })).toBeVisible();
+});
+
+test('start-up plays once per tab and ends on the dashboard', async ({ page }) => {
+  await page.goto('/'); const boot = page.getByRole('dialog', { name: 'Starting up' }); await expect(boot).toBeVisible(); await expect(boot.getByRole('heading', { name: 'AI Trading Command Center' })).toBeVisible(); await expect(boot.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(boot).toHaveCount(0, { timeout: 16_000 }); await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible(); await page.reload(); await expect(page.getByRole('button', { name: 'Stop entries' })).toBeVisible(); await expect(boot).toHaveCount(0);
+});
+
+test('start-up can be skipped, replayed and switched off', async ({ page, context }) => {
+  await page.goto('/#/settings'); const boot = page.getByRole('dialog', { name: 'Starting up' }); await page.getByRole('button', { name: 'Skip' }).click(); await expect(boot).toHaveCount(0, { timeout: 3000 });
+  await page.getByRole('button', { name: 'Play start-up animation' }).click(); await expect(boot).toBeVisible(); await page.keyboard.press('Escape'); await expect(boot).toHaveCount(0, { timeout: 3000 });
+  await page.getByRole('checkbox', { name: 'Start-up animation' }).uncheck(); const tab = await context.newPage(); await tab.goto('/'); await expect(tab.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible(); await expect(tab.getByRole('dialog')).toHaveCount(0);
+});
+
+test('start-up does not claim success without a server', async ({ page }) => {
+  await page.routeWebSocket(/\/api\/ws/, (ws) => { void ws.close(); }); await page.goto('/'); await expect(page.getByText('Server not reachable')).toBeVisible({ timeout: 16_000 }); await expect(page.getByText('All set')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 });
 });

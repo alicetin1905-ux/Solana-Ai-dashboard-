@@ -2,17 +2,17 @@ import { create } from 'zustand';
 import type { AgentEvent, AgentStatus, PortfolioDto, PositionDto, RadarRow, SystemEvent, SystemStatus, WsMessage } from '../../shared/types.ts';
 import { getToken } from './api.ts';
 
-export interface Prefs { reducedMotion: boolean; dense: boolean; overview: { id: string; on: boolean }[]; radarCols: Record<string, boolean>; currency: 'SOL' | 'USD' }
+export interface Prefs { reducedMotion: boolean; /** play the start-up sequence */ startup: boolean; dense: boolean; overview: { id: string; on: boolean }[]; radarCols: Record<string, boolean>; currency: 'SOL' | 'USD' }
 export const OVERVIEW = ['equity', 'positions', 'candidates', 'agents', 'alerts', 'health'];
-const defaults: Prefs = { reducedMotion: false, dense: false, overview: OVERVIEW.map((id) => ({ id, on: true })), radarCols: {}, currency: 'SOL' };
+const defaults: Prefs = { reducedMotion: false, startup: true, dense: false, overview: OVERVIEW.map((id) => ({ id, on: true })), radarCols: {}, currency: 'SOL' };
 const loadPrefs = (): Prefs => { try { const p = { ...defaults, ...JSON.parse(localStorage.getItem('lab.prefs') ?? '{}') } as Prefs; p.overview = [...p.overview.filter((x) => OVERVIEW.includes(x.id)), ...OVERVIEW.filter((id) => !p.overview.some((x) => x.id === id)).map((id) => ({ id, on: true }))]; return p; } catch { return defaults; } };
 
 interface State {
-  conn: 'connecting' | 'live' | 'offline'; lastMsg: number; status: SystemStatus | null; portfolio: PortfolioDto | null; positions: PositionDto[] | null; radar: RadarRow[] | null; agents: AgentStatus[]; feed: AgentEvent[]; events: SystemEvent[]; toasts: SystemEvent[]; alertLevel: SystemEvent['level']; prefs: Prefs;
+  booting: boolean; conn: 'connecting' | 'live' | 'offline'; lastMsg: number; status: SystemStatus | null; portfolio: PortfolioDto | null; positions: PositionDto[] | null; radar: RadarRow[] | null; agents: AgentStatus[]; feed: AgentEvent[]; events: SystemEvent[]; toasts: SystemEvent[]; alertLevel: SystemEvent['level']; prefs: Prefs;
   setPrefs: (p: Partial<Prefs>) => void; dismiss: (id: number | undefined) => void; seed: (p: Partial<State>) => void;
 }
 export const useLab = create<State>((set) => ({
-  conn: 'connecting', lastMsg: 0, status: null, portfolio: null, positions: null, radar: null, agents: [], feed: [], events: [], toasts: [], alertLevel: 'critical', prefs: loadPrefs(),
+  booting: false, conn: 'connecting', lastMsg: 0, status: null, portfolio: null, positions: null, radar: null, agents: [], feed: [], events: [], toasts: [], alertLevel: 'critical', prefs: loadPrefs(),
   setPrefs: (p) => { set((s) => { const prefs = { ...s.prefs, ...p }; localStorage.setItem('lab.prefs', JSON.stringify(prefs)); return { prefs }; }); },
   dismiss: (id) => { set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })); }, seed: (p) => { set(p); },
 }));

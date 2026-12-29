@@ -1,7 +1,8 @@
 import { Activity, BarChart3, Bot, FlaskConical, History, LayoutDashboard, Radar, Rocket, Server, Settings2, ShieldAlert, Swords, Users, X } from 'lucide-react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { api, needToken, setToken } from './api.ts';
+import { Boot } from './Boot.tsx';
 import { ago, sol, spct, usd } from './format.ts';
 import { connect, reconnect, useLab } from './store.ts';
 import { ErrorBox, Live, Skeleton, tone, useHash, useNow } from './ui.tsx';
@@ -13,13 +14,13 @@ const Analytics = lazy(() => import('./views/Analytics.tsx')); const HistoryView
 const NAV = [['overview', 'Overview', LayoutDashboard], ['radar', 'Live radar', Radar], ['arena', 'Trading arena', Swords], ['runners', 'Runners', Rocket], ['agents', 'AI agents', Bot], ['security', 'Security', ShieldAlert], ['wallets', 'Smart money', Users], ['analytics', 'Analytics', BarChart3], ['history', 'Trade history', History], ['research', 'Research', FlaskConical], ['system', 'System', Server], ['settings', 'Settings', Settings2]] as const;
 
 export function App() {
-  const hash = useHash(); const [page = 'overview', arg] = hash.split('/'); const prefs = useLab((s) => s.prefs); const [ask, setAsk] = useState(false);
+  const hash = useHash(); const [page = 'overview', arg] = hash.split('/'); const prefs = useLab((s) => s.prefs); const [ask, setAsk] = useState(false); const booting = useLab((s) => s.booting); const endBoot = useCallback(() => { useLab.setState({ booting: false }); }, []);
   useEffect(() => {
     connect(); const need = () => { setAsk(true); }; needToken.addEventListener('need', need);
     void api('agent-events?limit=120').then((feed) => { useLab.setState({ feed }); }).catch(() => {}); void api('events?limit=80').then((events) => { useLab.setState({ events }); }).catch(() => {}); void api('settings').then((s) => { useLab.setState({ alertLevel: s.values.alertLevel }); }).catch(() => {});
     return () => { needToken.removeEventListener('need', need); };
   }, []);
-  return <MotionConfig reducedMotion={prefs.reducedMotion ? 'always' : 'user'}><div className={`min-h-dvh lg:grid lg:grid-cols-[212px_minmax(0,1fr)] ${prefs.reducedMotion ? 'reduce-motion' : ''}`}>
+  return <MotionConfig reducedMotion={prefs.reducedMotion ? 'always' : 'user'}><div inert={booting && !ask} className={`min-h-dvh lg:grid lg:grid-cols-[212px_minmax(0,1fr)] ${prefs.reducedMotion ? 'reduce-motion' : ''}`}>
     <nav aria-label="Main" className="hidden lg:flex flex-col sticky top-0 h-dvh border-r border-line px-3 py-4 gap-0.5 overflow-y-auto"><a href="#/overview" className="flex items-center gap-2.5 px-2 mb-4 font-semibold tracking-tight"><img src="/icon.svg" alt="" width={26} height={26} />Memecoin Lab</a>
       {NAV.map(([k, l, I]) => <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined} className={`flex items-center gap-2.5 h-9 px-2.5 rounded-lg ${page === k ? 'bg-raised text-ink font-medium' : 'text-ink2 hover:text-ink hover:bg-raised/60'}`}><I size={16} aria-hidden />{l}</a>)}
       <p className="mt-auto pt-6 px-2 text-xs text-ink3">Paper trading only. No wallet, no keys, no real orders.</p></nav>
@@ -28,7 +29,7 @@ export function App() {
     </main></div>
     <nav aria-label="Main" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-line flex overflow-x-auto pb-[env(safe-area-inset-bottom)]">{NAV.map(([k, l, I]) => <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined} className={`flex flex-col items-center justify-center gap-1 min-w-[76px] h-14 text-[11px] ${page === k ? 'text-ink' : 'text-ink3'}`}><I size={18} aria-hidden />{l}</a>)}</nav>
     <Toasts />{ask && <TokenPrompt done={() => { setAsk(false); }} />}
-  </div></MotionConfig>;
+  </div>{booting && !ask && <div className={prefs.reducedMotion ? 'reduce-motion' : ''}><Boot onDone={endBoot} /></div>}</MotionConfig>;
 }
 
 function TopBar() {
