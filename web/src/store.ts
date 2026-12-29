@@ -36,6 +36,7 @@ let ws: WebSocket | null = null; let tries = 0;
 export function connect() {
   if (ws && ws.readyState <= 1) return;
   useLab.setState({ conn: tries ? 'offline' : 'connecting' });
+  document.addEventListener('visibilitychange', onShow); // adding the same listener again has no effect
   const t = getToken(); const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws${t ? `?token=${encodeURIComponent(t)}` : ''}`); ws = sock;
   sock.onopen = () => { tries = 0; useLab.setState({ conn: 'live' }); };
   sock.onmessage = (e) => { apply(JSON.parse(String(e.data)) as WsMessage); };
@@ -43,3 +44,5 @@ export function connect() {
 }
 /** Reconnect with a new token. */
 export function reconnect() { const old = ws; ws = null; old?.close(); tries = 0; connect(); }
+// A phone cuts the connection of an app in the background, sometimes without a close event. The server sends every second, so silence means it is gone.
+const onShow = () => { if (!document.hidden && ws && Date.now() - useLab.getState().lastMsg > 5000) reconnect(); };

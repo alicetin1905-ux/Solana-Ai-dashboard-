@@ -84,3 +84,8 @@ test('without 3D graphics the overview falls back to tiles and says so', async (
   await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: any[]) { return String(a[0]).startsWith('webgl') ? null : (get as any).apply(this, a); } as any; });
   await open(page, 'overview', 'Overview'); await expect(page.getByText('This browser cannot draw the 3D view')).toBeVisible(); await expect(page.locator('.tile')).toHaveCount(12);
 });
+
+test('can be added to a phone home screen with its own icon', async ({ page, request }) => {
+  await open(page, 'overview', 'Overview'); const icon = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'); const m = await (await request.get((await page.locator('link[rel="manifest"]').getAttribute('href'))!)).json(); expect(m.display).toBe('standalone');
+  for (const src of [icon!, ...m.icons.map((i: { src: string }) => i.src)]) expect((await request.get(src)).headers()['content-type'], src).toBe('image/png');
+});

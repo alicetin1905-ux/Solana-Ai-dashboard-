@@ -38,6 +38,8 @@ The dashboard stays on this machine and is passed on only to devices in your own
 2. Restart the lab.
 3. Run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` and open `https://my-mac.example.ts.net:8443`.
 
+On an iPhone, open that address in Safari and choose Share, Add to Home Screen. It then opens full screen with its own icon.
+
 Every device in that network can then use the whole dashboard, settings included. Set `API_TOKEN` as well when you share the network with others. Undo it with `tailscale serve --https=8443 off`.
 
 ## For long runs: PostgreSQL
