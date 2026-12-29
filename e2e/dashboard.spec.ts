@@ -16,7 +16,7 @@ test('every page renders on desktop and phone without sideways scrolling', async
 });
 
 test('shows the live connection and the real starting balance', async ({ page }) => {
-  await open(page, 'overview', 'Overview'); await expect(page.getByRole('status').first()).toHaveText('Live'); await expect(page.getByLabel('Portfolio')).toContainText('since 100 SOL start'); await expect(page.getByText('Paper', { exact: true })).toBeVisible();
+  await open(page, 'overview', 'Overview'); await expect(page.getByRole('status').first()).toHaveText('Live'); await expect(page.getByLabel('Portfolio')).toContainText('since 20 SOL start'); await expect(page.getByText('Paper', { exact: true })).toBeVisible();
 });
 
 test('kill switch stops entries and survives a reload', async ({ page, request }) => {

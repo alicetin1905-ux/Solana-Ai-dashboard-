@@ -10,7 +10,7 @@ import type { SecurityInput } from '../src/engines/security.ts';
 export const MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 export const POOL = '8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj';
 export const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
-export const settings = (o: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, txFailurePct: 0, latencyMs: 0, ...o });
+export const settings = (o: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, initialBalanceSol: 100, txFailurePct: 0, latencyMs: 0, ...o });
 
 export const frame = (o: Partial<Frame> = {}): Frame => ({ ts: 1_000_000, priceSol: 1e-6, priceUsd: 6e-5, liquidityUsd: 80_000, mcapUsd: 600_000, fdvUsd: 600_000, vol5m: 20_000, vol1h: 90_000, vol24h: 400_000, buys5m: 90, sells5m: 60, buys1h: 700, sells1h: 500, change5m: 6, change1h: 20, change24h: 50, holders: 900, traders5m: 80, netBuyers5m: 12, organicScore: 40, source: 'test', ...o });
 

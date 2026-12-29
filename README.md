@@ -38,7 +38,7 @@ For runs longer than a few days, use PostgreSQL: see [Deployment](docs/DEPLOYMEN
 1. **Discover.** Jupiter, DexScreener, GeckoTerminal, PumpPortal, RugCheck, Meteora, Raydium and Orca supply tokens. They are de-duplicated and scored for activity.
 2. **Check.** Each candidate gets a security verdict and real sell quotes for 0.1 to 5 SOL.
 3. **Decide.** One of six strategies must trigger **and** every gate must pass.
-4. **Buy** 1 of 100 paper SOL, using a real quote taken after a delay, with fees, a haircut and possible failure.
+4. **Buy** with 1 of 20 paper SOL, using a real quote taken after a delay, with fees, a haircut and possible failure.
 5. **Recover the capital.** At 2x net (by default), just enough is sold to get the original SOL back.
 6. **Let the rest run** with a trailing exit that adapts to volatility. There is no profit cap.
 

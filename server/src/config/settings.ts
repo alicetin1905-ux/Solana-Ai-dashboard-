@@ -18,7 +18,7 @@ const s = (key: string, group: string, label: string, def: string, options: read
 
 export const SETTING_DEFS = [
   b('killSwitch', 'Control', 'Kill switch', false, 'Stops every new entry immediately. Open paper positions keep being monitored and can still exit.', true),
-  n('initialBalanceSol', 'Capital', 'Initial paper balance', 100, 1, 1_000_000, 'SOL', 'Starting balance of a paper account. Only applied when an account is created or explicitly reset; changing it never alters a running balance.', true),
+  n('initialBalanceSol', 'Capital', 'Initial paper balance', 20, 1, 1_000_000, 'SOL', 'Starting balance of a paper account. Only applied when an account is created or explicitly reset; changing it never alters a running balance.', true),
   n('entrySizeSol', 'Capital', 'Entry size', 1, 0.01, 1000, 'SOL', 'SOL spent on each new token, before network fees.', true),
   n('maxOpenPositions', 'Risk limits', 'Max open positions', 8, 1, 50, '', 'No new entry is made while this many positions are open.', true),
   n('maxExposurePct', 'Risk limits', 'Max portfolio exposure', 20, 1, 100, '%', 'Un-recovered capital in open positions may not exceed this share of equity.', true),

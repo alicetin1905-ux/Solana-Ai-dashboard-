@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RecoveryPolicyId, RunnerProfileId } from '../../shared/types.ts';
-import type { Settings } from '../src/config/settings.ts';
+import { DEFAULT_SETTINGS, type Settings } from '../src/config/settings.ts';
 import { SOL_MINT, toLamports } from '../src/core/util.ts';
 import type { Db } from '../src/db/client.ts';
 import { PaperEngine } from '../src/execution/paperEngine.ts';
@@ -20,6 +20,7 @@ describe('paper engine', () => {
   it('starts with 100 SOL and does not refill on restart', async () => { expect(await cash()).toBe(L(100)); await buy(); const c = await cash(); await eng.ensureAccount('main', 'Main', 'main', {}); expect(await cash()).toBe(c); await audit(); });
   it('charges size, fees and rent on entry', async () => { const { r } = await buy(); expect(r.ok).toBe(true); expect(await cash()).toBe(L(100) - L(1) - L(0.003045)); const p = (await eng.live())[0]!; expect(p.state).toBe('OPEN_UNRECOVERED'); expect(p.cost).toBe(L(1.003045)); await audit(); });
   it('refuses a second position in the same token, even concurrently', async () => { const r = await Promise.all([eng.beginEntry(req()), eng.beginEntry(req())]); expect(r.filter((x) => 'rejected' in x)).toHaveLength(1); });
+  it('a new lab starts with 20 SOL by default', async () => { s = settings({ initialBalanceSol: DEFAULT_SETTINGS.initialBalanceSol }); await eng.ensureAccount('fresh', 'Fresh', 'main', {}); const [a] = await db.query(`select cash_lamports c, initial_lamports i from accounts where id = 'fresh'`); expect([BigInt(a!.c), BigInt(a!.i)]).toEqual([L(20), L(20)]); });
   it('never spends more than it has', async () => { s = { ...s, initialBalanceSol: 1 }; await eng.ensureAccount('small', 'S', 'tournament', {}); expect(await eng.beginEntry(req({ accountId: 'small' }))).toHaveProperty('rejected'); });
   it('a failed entry costs only the fee', async () => { s = { ...s, txFailurePct: 100 }; const { r } = await buy(); expect(r.failure).toBe('TX_NOT_LANDED'); expect(await cash()).toBe(L(100) - L(0.001005)); expect((await eng.portfolio('main')).realizedSol).toBeCloseTo(-0.001005, 9); await audit(); });
 
