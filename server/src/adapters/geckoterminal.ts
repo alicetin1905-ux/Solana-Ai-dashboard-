@@ -44,9 +44,9 @@ export async function gtTrades(pool: string, mint: string, solMint: string, prio
 
 export interface Candle { ts: number; o: number; h: number; l: number; c: number; v: number }
 /** Up to 1000 one-minute candles, oldest first. Prices in USD, volume in USD. */
-export async function gtCandles(pool: string, opts: { before?: number; limit?: number; unit?: 'minute' | 'hour'; aggregate?: number } = {}): Promise<Candle[]> {
+export async function gtCandles(pool: string, opts: { before?: number; limit?: number; unit?: 'minute' | 'hour'; aggregate?: number; maxWaitMs?: number } = {}): Promise<Candle[]> {
   const q = new URLSearchParams({ aggregate: String(opts.aggregate ?? 1), limit: String(opts.limit ?? 1000), currency: 'usd' });
   if (opts.before) q.set('before_timestamp', String(Math.floor(opts.before / 1000)));
-  const r = await gecko.json<{ data: { attributes: { ohlcv_list: number[][] } } }>(`${BASE}/pools/${pool}/ohlcv/${opts.unit ?? 'minute'}?${q}`, { priority: PRIORITY.enrich, maxWaitMs: 90_000 });
+  const r = await gecko.json<{ data: { attributes: { ohlcv_list: number[][] } } }>(`${BASE}/pools/${pool}/ohlcv/${opts.unit ?? 'minute'}?${q}`, { priority: PRIORITY.enrich, maxWaitMs: opts.maxWaitMs ?? 90_000 });
   return r.data.attributes.ohlcv_list.map(([ts, o, h, l, c, v]) => ({ ts: ts! * 1000, o: o!, h: h!, l: l!, c: c!, v: v! })).reverse();
 }

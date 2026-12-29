@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { PositionDto, SystemStatus, WsMessage } from '../../../shared/types.ts';
 import { gtCandles } from '../adapters/geckoterminal.ts';
+import { QueueTimeoutError } from '../core/limiter.ts';
 import type { AgentRuntime } from '../agents/runtime.ts';
 import { buildReplay } from '../backtest/replay.ts';
 import { backtestRequest, type BacktestService } from '../backtest/service.ts';
@@ -124,7 +125,7 @@ export async function buildApi(d: ApiDeps, opts: { host?: string; token?: string
   app.get('/api/token/:mint/candles', async (r) => {
     const mint = mintOf(r.params); const k = Q(r).tf as keyof typeof tf; const [unit, aggregate] = tf[k] ?? tf['1m']; const pool = d.u.get(mint)?.meta.poolAddress ?? (await d.db.query('select pool_address from tokens where mint = $1', [mint]))[0]?.pool_address; if (!pool) throw new ApiError(404, 'No pool known for this token');
     const key = `${pool}|${unit}|${aggregate}`; const hit = cache.get(key); if (hit && Date.now() - hit.at < 45_000) return hit.v;
-    try { const v = { source: 'geckoterminal', candles: await gtCandles(pool, { limit: 300, unit, aggregate }) }; cache.set(key, { at: Date.now(), v }); if (cache.size > 200) cache.delete(cache.keys().next().value!); return v; } catch (e) { throw new ApiError(503, `Candles are not available right now: ${errMsg(e)}`); }
+    try { const v = { source: 'geckoterminal', candles: await gtCandles(pool, { limit: 300, unit, aggregate, maxWaitMs: 15_000 }) }; cache.set(key, { at: Date.now(), v }); if (cache.size > 200) cache.delete(cache.keys().next().value!); return v; } catch (e) { throw new ApiError(503, e instanceof QueueTimeoutError ? 'The GeckoTerminal request budget is used up for the moment. Try again shortly, or use the Live view.' : `Candles are not available right now: ${errMsg(e)}`); }
   });
   app.post('/api/token/:mint/ladder', async (r) => {
     const mint = mintOf(r.params); const t = d.u.get(mint); if (!t || t.meta.decimals === null) throw new ApiError(409, 'This token is not being tracked right now'); const held = (await d.engine.live(MAIN)).find((p) => p.mint === mint)?.held ?? null;

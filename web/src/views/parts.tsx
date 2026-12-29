@@ -11,7 +11,7 @@ export function StateTrack({ p }: { p: PositionDto }) {
   const at = STEPS.findIndex((x) => x.s.includes(state)); const bad = state === 'RUG_EXIT' || state === 'TRADE_FAILED';
   
   // A position can close without ever recovering its capital: only steps that really happened are filled.
-  const did = (i: number) => (i === at ? true : i > at ? false : i === 2 || i === 3 ? p.recoveredSol > 0 : i === 4 ? p.runnerStartedAt !== null : i === 1 ? state !== 'TRADE_FAILED' : true);
+  const did = (i: number) => (i === at ? true : i > at ? false : i === 2 || i === 3 ? p.runnerStartedAt !== null || p.recoveredSol >= p.costSol : i === 4 ? p.runnerStartedAt !== null : i === 1 ? state !== 'TRADE_FAILED' : true);
   return <ol className="flex gap-1" aria-label={`State: ${words(state)}`}>{STEPS.map((x, i) => <li key={x.l} className="flex-1 min-w-0"><div className="h-1 rounded-full bg-line overflow-hidden"><motion.div initial={false} animate={{ width: did(i) ? '100%' : '0%' }} transition={{ duration: 0.45, delay: i * 0.04 }} className="h-full rounded-full" style={{ background: bad && i === at ? 'var(--color-down)' : i === at ? 'var(--color-live)' : '#2f6d7c' }} /></div><span className={`block mt-1 text-[11px] truncate ${i === at ? 'text-ink' : 'text-ink3'}`}>{i === 5 && (bad || state === 'EXITING') ? words(state) : x.l}</span></li>)}</ol>;
 }
 export function PositionTable({ rows, onOpen, empty }: { rows: PositionDto[]; onOpen: (p: PositionDto) => void; empty: React.ReactNode }) {
