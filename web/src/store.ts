@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import type { AgentEvent, AgentStatus, PortfolioDto, PositionDto, RadarRow, SystemEvent, SystemStatus, WsMessage } from '../../shared/types.ts';
 import { getToken } from './api.ts';
+import { type TileId, TILES } from './flows.ts';
 
-export interface Prefs { reducedMotion: boolean; /** play the start-up sequence */ startup: boolean; dense: boolean; overview: { id: string; on: boolean }[]; radarCols: Record<string, boolean>; currency: 'SOL' | 'USD' }
-export const OVERVIEW = ['equity', 'positions', 'candidates', 'agents', 'alerts', 'health'];
-const defaults: Prefs = { reducedMotion: false, startup: true, dense: false, overview: OVERVIEW.map((id) => ({ id, on: true })), radarCols: {}, currency: 'SOL' };
-const loadPrefs = (): Prefs => { try { const p = { ...defaults, ...JSON.parse(localStorage.getItem('lab.prefs') ?? '{}') } as Prefs; p.overview = [...p.overview.filter((x) => OVERVIEW.includes(x.id)), ...OVERVIEW.filter((id) => !p.overview.some((x) => x.id === id)).map((id) => ({ id, on: true }))]; return p; } catch { return defaults; } };
+export interface Prefs { reducedMotion: boolean; /** play the start-up sequence */ startup: boolean; dense: boolean; board: { id: TileId; on: boolean }[]; radarCols: Record<string, boolean>; currency: 'SOL' | 'USD' }
+const defaults: Prefs = { reducedMotion: false, startup: true, dense: false, board: TILES.map((id) => ({ id, on: true })), radarCols: {}, currency: 'SOL' };
+const loadPrefs = (): Prefs => { try { const p = { ...defaults, ...JSON.parse(localStorage.getItem('lab.prefs') ?? '{}') } as Prefs; p.board = [...p.board.filter((x) => TILES.includes(x.id)), ...TILES.filter((id) => !p.board.some((x) => x.id === id)).map((id) => ({ id, on: true }))]; return p; } catch { return defaults; } };
 
 interface State {
   booting: boolean; conn: 'connecting' | 'live' | 'offline'; lastMsg: number; status: SystemStatus | null; portfolio: PortfolioDto | null; positions: PositionDto[] | null; radar: RadarRow[] | null; agents: AgentStatus[]; feed: AgentEvent[]; events: SystemEvent[]; toasts: SystemEvent[]; alertLevel: SystemEvent['level']; prefs: Prefs;

@@ -65,3 +65,9 @@ test('start-up can be skipped, replayed and switched off', async ({ page, contex
 test('start-up does not claim success without a server', async ({ page }) => {
   await page.routeWebSocket(/\/api\/ws/, (ws) => { void ws.close(); }); await page.goto('/'); await expect(page.getByText('Server not reachable')).toBeVisible({ timeout: 16_000 }); await expect(page.getByText('All set')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 });
 });
+test('the overview shows every tile on one screen and pulses only for real data', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await open(page, 'overview', 'Overview'); await expect(page.getByLabel('Portfolio')).toContainText('SOL start');
+  const tiles = page.locator('.tile'); await expect(tiles).toHaveCount(12); for (const t of await tiles.all()) { const r = (await t.boundingBox())!; expect(r.y + r.height).toBeLessThanOrEqual(900); }
+  await expect(page.locator('[data-pulse]').first()).toBeAttached({ timeout: 25_000 });
+  await page.getByRole('link', { name: 'Token radar' }).click(); await expect(page.getByRole('heading', { level: 1, name: 'Live radar' })).toBeVisible();
+});
