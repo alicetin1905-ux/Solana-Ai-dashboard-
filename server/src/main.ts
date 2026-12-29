@@ -67,7 +67,7 @@ let i = 0; for (const [name, s] of Object.entries(u.discovery)) sup.add(`discove
   if (n > 0) agents.report('discovery', { state: 'Scanning', task: name, conclusion: `${n} new token${n === 1 ? '' : 's'} from ${name}`, confidence: 1, to: 'alpha', refs: [name] });
 }, 1000 + i++ * 1500);
 sup.add('review queue', 1000, () => pipeline.work(), 3000);
-sup.add('positions', 5000, () => pm.tick(), 2500);
+sup.add('positions', 1500, () => pm.tick(), 2500);
 sup.add('smart money', 60_000, () => intel.updateSignals(), 45_000);
 sup.add('missed opportunities', 60_000, async () => { agents.did('learning', await trackRejections(db)); }, 60_000);
 sup.add('evict', 30_000, async () => { u.evict(); }, 30_000);
@@ -81,7 +81,10 @@ sup.add('retention', 3_600_000, async () => {
   await db.query('delete from pool_reserves where ts < $1', [cut]); await db.query(`delete from agent_events where ts < $1 and mint is null`, [cut]);
 }, 120_000);
 sup.add('broadcast', 2000, async () => {
-  bus.publish({ t: 'status', d: status() }); bus.publish({ t: 'portfolio', d: await engine.portfolio(MAIN) });
+  bus.publish({ t: 'status', d: status() });
+}, 2000);
+sup.add('broadcast positions', 1000, async () => {
+  bus.publish({ t: 'portfolio', d: await engine.portfolio(MAIN) });
   bus.publish({ t: 'positions', d: (await engine.live(MAIN)).map((p) => { const t = u.get(p.mint); return { ...toDto(p, { exitability: t?.exit?.score ?? null, verdict: t?.security?.verdict ?? null, lifecycle: t?.lifecycle ?? null }), entry: null }; }) });
 }, 2000);
 sup.add('broadcast radar', 4000, async () => { bus.publish({ t: 'radar', d: u.radar() }); }, 3000);

@@ -8,7 +8,7 @@ import type { Db } from '../src/db/client.ts';
 import type { Intel } from '../src/engines/intel.ts';
 import { Universe } from '../src/engines/universe.ts';
 import { PaperEngine } from '../src/execution/paperEngine.ts';
-import { PositionManager } from '../src/execution/positionManager.ts';
+import { markIntervals, PositionManager } from '../src/execution/positionManager.ts';
 import { addToken, FakePool, frame, MINT, report, settings, testDb } from './helpers.ts';
 
 /** Full position lifecycle against a simulated pool: only the clock and the market are fake. */
@@ -56,4 +56,14 @@ describe('position lifecycle', () => {
   it('kill switch does not trap open positions', async () => { s = { ...s, killSwitch: true }; pool.pump(0.4); expect((await step()).state).toBe('CLOSED'); });
   it('fake volume does not move the runner or the mark', async () => { const a = await step(); const b = await step(25_000, { vol5m: 9e9, buys5m: 99_999 }); expect(b.mark).toBe(a.mark); expect(b.state).toBe('OPEN_UNRECOVERED'); });
   it('a failed recovery sale is retried and still fills once', async () => { pool.pump(2.3); const real = pool.quote; let n = 0; (pm as unknown as { io: { quote: typeof real } }).io.quote = async (a, b, r) => { n++; return n >= 2 && n <= 4 ? null : real(a, b, r); }; await step(); for (let i = 0; i < 3; i++) await step(); const p = (await eng.get(id))!; expect(p.state).toBe('RUNNER_ACTIVE'); expect(p.recovered).toBeLessThanOrEqual(p.cost); expect(await events()).toContain('CAPITAL_RECOVERED'); });
+});
+
+describe('mark speed', () => {
+  it('prices one position every 5 seconds and slows down as positions are added', () => { expect([1, 2, 4, 8].map((n) => markIntervals(30, n, 0).main)).toEqual([5000, 8000, 16_000, 32_000]); });
+  it('never spends more than half of the Jupiter budget, whatever is held', () => {
+    for (const rpm of [30, 60]) for (let m = 0; m <= 10; m++) for (let o = 0; o <= 40; o++) { const x = markIntervals(rpm, m, o); expect(m * 60_000 / x.main + o * 60_000 / x.others, `${rpm} ${m} ${o}`).toBeLessThanOrEqual(rpm / 2 + 1e-9); }
+  });
+  it('stamps a value with the time of its quote, not the time of the check', async () => {
+    const a = await step(); const b = await step(1500); expect(b.markAt).toBe(a.markAt); expect(b.mark).toBe(a.mark); const c = await step(5000); expect(c.markAt).toBeGreaterThan(a.markAt!);
+  });
 });

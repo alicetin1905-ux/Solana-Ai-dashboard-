@@ -193,15 +193,16 @@ export class PaperEngine {
   }
 
   /** Records what a full exit would pay right now. `null` means a quote was requested and no route exists. */
-  async mark(p: Pos, net: bigint | null, basis: string, extra: { liquidityUsd?: number | null; trailPct?: number | null }): Promise<void> {
-    const now = this.now(); const v = net === null ? 0n : net > 0n ? net : 0n;
+  async mark(p: Pos, net: bigint | null, basis: string, extra: { /** when the quote behind this value was received */ at?: number; liquidityUsd?: number | null; trailPct?: number | null }): Promise<void> {
+    const now = this.now(); const at = extra.at ?? now; const v = net === null ? 0n : net > 0n ? net : 0n;
+    if (net !== null && p.markAt === at && p.mark === v && p.noRouteSince === null && p.state !== 'RUNNER_ACTIVE') return; // same quote as last time: nothing to store
     const runner = p.state === 'RUNNER_ACTIVE'; const rPeak = runner ? max(p.runnerPeak ?? 0n, v) : null;
     const dd = runner && rPeak! > 0n ? (1 - Number(v) / Number(rPeak)) * 100 : 0;
     const multiple = p.cost > 0n ? Number(v + p.proceeds) / Number(p.cost) : 0;
-    await this.db.query(`update positions set mark_lamports = $2, mark_at = $3, mark_basis = $4, peak_mark_lamports = greatest(coalesce(peak_mark_lamports,0), $2), peak_multiple = greatest(coalesce(peak_multiple,0), $5::float8),
+    await this.db.query(`update positions set mark_lamports = $2, mark_at = $12, mark_basis = $4, peak_mark_lamports = greatest(coalesce(peak_mark_lamports,0), $2), peak_multiple = greatest(coalesce(peak_multiple,0), $5::float8),
       runner_peak_lamports = coalesce($6, runner_peak_lamports), runner_max_dd_pct = greatest(runner_max_dd_pct, $7::float8), trail_pct = coalesce($8::float8, trail_pct), peak_liquidity_usd = greatest(coalesce(peak_liquidity_usd,0), coalesce($9::float8,0)),
       no_route_since = $10, updated_at = $3 where id = $1 and state = $11`,
-    [p.id, v.toString(), now, basis, multiple, rPeak?.toString() ?? null, dd, extra.trailPct ?? null, extra.liquidityUsd ?? null, net === null ? p.noRouteSince ?? now : null, p.state]);
+    [p.id, v.toString(), now, basis, multiple, rPeak?.toString() ?? null, dd, extra.trailPct ?? null, extra.liquidityUsd ?? null, net === null ? p.noRouteSince ?? now : null, p.state, at]);
   }
 
   // ---------------------------------------------------------------- reads

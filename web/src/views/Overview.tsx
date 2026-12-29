@@ -7,6 +7,7 @@ import { ago, dur, int, mult, pct, signed, sol, spct, strat, time, usd, words } 
 import { useLab } from '../store.ts';
 import { ErrorBox, go, Live, Panel, Skeleton, TokenIcon, tone, useNow } from '../ui.tsx';
 import { Board, type TileDef } from './Board.tsx';
+import { PositionCards } from './parts.tsx';
 import { PositionDrawer } from './PositionDrawer.tsx';
 
 const Scene = lazy(() => import('./Scene.tsx'));
@@ -50,8 +51,8 @@ export function Overview() {
       more: <ul className="tile-list">{best.slice(0, 8).map((r) => <TokenRow key={r.mint} r={r} right={<><span className={`ml-auto truncate text-xs ${r.best?.triggered ? 'text-live' : 'text-ink3'}`}>{r.best ? strat(r.best.strategy) : 'No setup'}</span><span className="num w-6 text-right font-medium">{r.alpha ?? '–'}</span></>} />)}</ul> },
     risk: { href: '#/arena', go: 'Open Trading arena', note: `at risk ${money(atRisk, 2)}`, big: !s ? dash : s.entriesAllowed ? 'Ready' : <span className="text-warn">Paused</span>, sub: !s ? '' : s.entriesAllowed ? `${int(c.entries)} bought, ${int(c.vetoes)} refused since start` : s.entryBlockers[0],
       more: said('risk', 'entry') },
-    positions: { href: '#/arena', go: 'Open Trading arena', note: p && p.runnerValueSol > 0 ? `runners ${money(p.runnerValueSol)}` : undefined, big: positions ? <Live v={positions.length}>{positions.length}</Live> : dash, sub: positions?.length ? 'multiple and P/L if fully sold now' : positions ? 'Buys only when every gate passes' : '',
-      more: <ul className="tile-list">{positions?.map((x) => { const g = x.realizedSol + (x.unrealizedSol ?? 0); return <li key={x.id}><button className="tile-row" onClick={() => { setOpen(x.id); }}><TokenIcon src={rows.find((r) => r.mint === x.mint)?.icon} s={x.symbol} size={18} /><span className="truncate font-medium">{x.symbol}</span><span className="ml-auto num text-ink2">{mult(x.multiple)}</span><span className="w-16 text-right"><Live v={g} className={tone(g)}>{signed(g)}</Live></span></button></li>; })}</ul> },
+    positions: { href: '#/arena', go: 'Open Trading arena', note: p && p.runnerValueSol > 0 ? `runners ${money(p.runnerValueSol)}` : undefined, big: positions ? <Live v={positions.length}>{positions.length}</Live> : dash, sub: positions?.length ? 'result if fully sold now' : positions ? 'Buys only when every gate passes' : '',
+      more: positions?.length ? <PositionCards rows={positions} onOpen={setOpen} /> : undefined },
     log: { href: '#/agents', go: 'Open AI agents', note: s?.llm.enabled ? 'AI commentary on' : 'rule-based', big: agents.length ? `${agents.filter((a) => a.lastAt && now - a.lastAt < 60_000).length} of ${agents.length}` : dash, sub: 'agents active in the last minute',
       more: <ul className="tile-list">{feed.slice(0, 10).map((e) => <li key={e.id ?? `${e.ts}${e.agent}`} className="tile-row" title={e.conclusion ?? e.task}><span className="num text-ink3 shrink-0">{time(e.ts).slice(0, 5)}</span><span className="truncate"><span className={e.decision === 'VETO' ? 'text-warn' : e.engine === 'llm' ? 'text-ai' : 'text-ink'}>{words(e.agent)}</span> <span className="text-ink2">{e.conclusion ?? e.task}</span></span></li>)}</ul> },
     wallets: { href: '#/wallets', go: 'Open Smart money', note: when('smart_money'), big: radar ? <Live v={smart}>{int(smart)}</Live> : dash, sub: 'tokens with 2+ proven buyers', more: said('smart_money') },

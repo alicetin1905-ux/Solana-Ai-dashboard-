@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import type { AgentEvent, PositionDto, PositionState, SystemEvent } from '../../../shared/types.ts';
-import { ago, mult, signed, sol, strat, time, words } from '../format.ts';
-import { Empty, go, Live, StateTag, TokenIcon, tone } from '../ui.tsx';
+import { useApi } from '../api.ts';
+import { ago, dur, mult, signed, sol, spct, strat, time, usd, words } from '../format.ts';
+import { Empty, go, Live, StateTag, TokenIcon, tone, useNow } from '../ui.tsx';
 import { useLab } from '../store.ts';
 
 const STEPS: { s: PositionState[]; l: string }[] = [{ s: ['ENTRY_PENDING'], l: 'Entry' }, { s: ['OPEN_UNRECOVERED'], l: 'Open' }, { s: ['RECOVERY_TRIGGERED', 'RECOVERY_PARTIAL'], l: 'Recovering' }, { s: ['CAPITAL_RECOVERED'], l: 'Recovered' }, { s: ['RUNNER_ACTIVE'], l: 'Runner' }, { s: ['EXITING', 'CLOSED', 'RUG_EXIT', 'TRADE_FAILED'], l: 'Closed' }];
@@ -25,4 +26,20 @@ export function Feed({ items, max = 40 }: { items: AgentEvent[]; max?: number })
 export function Alerts({ items }: { items: SystemEvent[] }) {
   if (!items.length) return <Empty title="No alerts">Rug signals, creator sells and system problems appear here.</Empty>;
   return <ul className="divide-y divide-[#1a202b]">{items.map((e) => <li key={e.id ?? e.ts} className="py-2.5 flex gap-3"><i className={`size-2 rounded-full mt-1.5 shrink-0 ${e.level === 'critical' ? 'bg-down' : e.level === 'warn' ? 'bg-warn' : 'bg-ink3'}`} /><div className="min-w-0"><p className="break-words">{e.message}</p><p className="text-xs text-ink3">{e.level === 'info' ? '' : `${words(e.level)} · `}{words(e.type)} · {ago(e.ts)}{e.mint && <> · <a className="text-live" href={`#/token/${e.mint}`}>Token</a></>}</p></div></li>)}</ul>;
+}
+
+/** Open positions at a glance: the result first, then what was paid, what a full sale pays now, and how old that price is. */
+export function PositionCards({ rows, onOpen }: { rows: PositionDto[]; onOpen: (id: number) => void }) {
+  const radar = useLab((s) => s.radar); const cur = useLab((s) => s.prefs.currency); const rate = useLab((s) => s.portfolio?.solUsd ?? null); const now = useNow(1000); const stop = useApi<any>('settings').data?.values?.stopLossPct as number | undefined; const inUsd = cur === 'USD' && rate !== null;
+  const amount = (x: number) => (inUsd ? usd(x * rate) : sol(x)); const change = (x: number) => (inUsd ? `${x > 0 ? '+' : ''}${usd(x * rate)}` : signed(x));
+  return <ul className="pos-list">{rows.map((p) => {
+    const g = p.realizedSol + (p.unrealizedSol ?? 0); const pct = p.multiple === null ? null : (p.multiple - 1) * 100; const age = p.markAt === null ? null : Math.max(0, now - p.markAt); const waiting = p.state === 'ENTRY_PENDING'; const back = p.runnerStartedAt !== null; const lost = p.markBasis === 'no sell route';
+    // left end = stop loss, right end = doubled, tick = what was paid
+    const lo = -(stop ?? 35); const at = (x: number) => Math.min(100, Math.max(0, (x - lo) / (100 - lo) * 100)); const zero = at(0); const here = pct === null ? zero : at(pct);
+    return <li key={p.id}><button className="pos-card" onClick={() => { onOpen(p.id); }}>
+      <span className="flex items-center gap-2"><TokenIcon src={radar?.find((r) => r.mint === p.mint)?.icon} s={p.symbol} size={26} /><span className="min-w-0 flex-1"><span className="block font-semibold truncate leading-tight">{p.symbol}</span><span className="block text-xs text-ink3 truncate">{waiting ? 'Buying' : back ? 'Capital back, runner' : strat(p.strategy)}, {dur(now - p.openedAt)}</span></span>
+        {!waiting && <span className="text-right shrink-0"><Live v={g} className={`block text-[19px] leading-tight font-semibold ${tone(g)}`}>{pct === null ? '–' : spct(pct)}</Live><span className={`block text-xs num ${tone(g)}`}>{change(g)}{inUsd ? '' : ' SOL'}</span></span>}</span>
+      {!waiting && !back && <span className="pos-bar" title={`Left end: stop loss at ${lo}%. Mark: what was paid. Right end: doubled.`}><i style={{ left: `${Math.min(zero, here)}%`, width: `${Math.abs(here - zero)}%`, background: g < 0 ? 'var(--color-down)' : 'var(--color-up)' }} /><b style={{ left: `${zero}%` }} /></span>}
+      {!waiting && <span className="flex justify-between gap-2 text-xs num"><span className="text-ink2 truncate">Paid {amount(p.costSol)}, now {p.markSol === null ? '–' : amount(p.markSol)}</span><span className={`whitespace-nowrap ${lost || (age ?? 0) > 45_000 ? 'text-warn' : 'text-ink3'}`}>{lost ? 'No buyer route' : age === null ? 'No price yet' : `${dur(age)} ago`}</span></span>}
+    </button></li>; })}</ul>;
 }

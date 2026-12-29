@@ -1,19 +1,20 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentId, AgentStatus, RadarRow, SystemEvent } from '../../../shared/types.ts';
 import { type Traffic, trafficBetween, WORK } from '../flows.ts';
-import { ago, int, mult, signed, strat, time, words } from '../format.ts';
+import { ago, int, signed, strat, time, usd, words } from '../format.ts';
 import { HUE } from '../scene/figures.ts';
 import { createStage, type Stage } from '../scene/scene.ts';
 import { useLab } from '../store.ts';
 import { Drawer, go, KV, Live, TokenIcon, tone } from '../ui.tsx';
-import { Feed } from './parts.tsx';
+import { Feed, PositionCards } from './parts.tsx';
+import { PositionDrawer } from './PositionDrawer.tsx';
 
 const NAME: Record<AgentId, string> = { discovery: 'Discovery', alpha: 'Alpha research', creator: 'Creator checks', smart_money: 'Smart money', security: 'Security', risk: 'Risk manager', entry: 'Entry', recovery: 'Capital recovery', runner: 'Runner', learning: 'Learning', reporting: 'Reporting' };
 const PAGE: Record<AgentId, [string, string]> = { discovery: ['#/radar', 'Live radar'], alpha: ['#/radar', 'Live radar'], creator: ['#/security', 'Security'], smart_money: ['#/wallets', 'Smart money'], security: ['#/security', 'Security'], risk: ['#/arena', 'Trading arena'], entry: ['#/arena', 'Trading arena'], recovery: ['#/arena', 'Trading arena'], runner: ['#/runners', 'Runners'], learning: ['#/research/learning', 'Learning'], reporting: ['#/research/reports', 'Reports'] };
 const COLOR = { data: 'text-ink2', good: 'text-up', warn: 'text-warn', bad: 'text-down', ai: 'text-ai' };
 
 export default function Scene({ portfolio, best, alerts, onLabel, onFail }: { portfolio: ReactNode; best: RadarRow[]; alerts: { day: string; list: SystemEvent[] }; onLabel: (t: Traffic) => void; onFail: () => void }) {
-  const { status: s, agents, radar, positions, feed, prefs } = useLab(); const canvas = useRef<HTMLCanvasElement>(null); const stage = useRef<Stage | null>(null); const tags = useRef(new Map<string, HTMLElement>()); const [open, setOpen] = useState<AgentId | null>(null);
+  const { status: s, agents, radar, positions, feed, prefs } = useLab(); const canvas = useRef<HTMLCanvasElement>(null); const stage = useRef<Stage | null>(null); const tags = useRef(new Map<string, HTMLElement>()); const [open, setOpen] = useState<AgentId | null>(null); const [pos, setPos] = useState<number | null>(null);
   const [said, setSaid] = useState<Partial<Record<AgentId, { text: string; tone: Traffic['tone'] }>>>({});
   const cb = useRef({ onLabel, onFail }); useEffect(() => { cb.current = { onLabel, onFail }; });
 
@@ -32,6 +33,7 @@ export default function Scene({ portfolio, best, alerts, onLabel, onFail }: { po
 
   const rows = radar ?? []; const c = s?.counters ?? {}; const live = positions?.filter((p) => p.state !== 'ENTRY_PENDING') ?? []; const run = live.filter((p) => p.state === 'RUNNER_ACTIVE').length; const w = (id: AgentId) => s?.work[id] ?? 0; const plural = (n: number, x: string) => `${int(n)} ${x}${n === 1 ? '' : 's'}`;
   const metric: Record<AgentId, string> = { discovery: `${int(c.discovered)} tokens found`, alpha: `${int(w('alpha'))} scores`, creator: `${rows.filter((r) => r.creatorScore !== null).length} creators rated`, smart_money: `${rows.filter((r) => r.categories.includes('SMART_MONEY')).length} tokens backed`, security: `${rows.filter((r) => r.verdict).length} tokens reviewed`, risk: !s ? '–' : s.entriesAllowed ? plural(w('risk'), 'gate check') : 'Entries paused', entry: `${int(c.entries)} bought, ${int(s?.candidates)} triggered`, recovery: live.length - run ? `watching ${plural(live.length - run, 'position')}` : 'no open positions', runner: run ? plural(run, 'runner') : 'no runners', learning: `${int(w('learning'))} rejections followed`, reporting: plural(w('reporting'), 'equity point') };
+  const rate = useLab((x) => x.portfolio?.solUsd ?? null); const openPl = positions?.length ? positions.reduce((a, p) => a + p.realizedSol + (p.unrealizedSol ?? 0), 0) : null;
   const agent = useMemo(() => agents.find((a): a is AgentStatus => a.id === open), [agents, open]); const online = s?.sources.filter((x) => x.status === 'ok').length ?? 0;
   const tag = (id: string) => (e: HTMLElement | null) => { if (e) tags.current.set(id, e); else tags.current.delete(id); };
 
@@ -42,9 +44,10 @@ export default function Scene({ portfolio, best, alerts, onLabel, onFail }: { po
       {s && <p className="space-sources text-xs text-ink3 num"><i className={`inline-block size-1.5 rounded-full mr-1.5 align-middle ${online === s.sources.length ? 'bg-up' : 'bg-warn'}`} />{online} of {s.sources.length} data sources online</p>}
     </div>
     <section className="space-card tl" aria-label="Portfolio">{portfolio}</section>
-    <section className="space-card tr" aria-label="Open positions"><header><h2><a href="#/arena">Open positions</a></h2><span className="num">{positions ? positions.length : '–'}</span></header>{live.length ? <ul className="tile-list">{live.map((p) => { const g = p.realizedSol + (p.unrealizedSol ?? 0); return <li key={p.id}><button className="tile-row" onClick={() => { go(`#/token/${p.mint}`); }}><TokenIcon src={rows.find((r) => r.mint === p.mint)?.icon} s={p.symbol} size={18} /><span className="truncate font-medium">{p.symbol}</span><span className="ml-auto num text-ink2">{mult(p.multiple)}</span><span className="w-14 text-right"><Live v={g} className={tone(g)}>{signed(g)}</Live></span></button></li>; })}</ul> : <p className="text-ink3 text-xs">{positions ? 'Buys only when every gate passes.' : 'Waiting for the server.'}</p>}</section>
+    <section className="space-card tr" aria-label="Open positions"><header><h2><a href="#/arena">Open positions{positions?.length ? ` (${positions.length})` : ''}</a></h2>{openPl !== null && <span className="num">total <Live v={openPl} className={`font-medium ${tone(openPl)}`}>{prefs.currency === 'USD' && rate ? `${openPl > 0 ? '+' : ''}${usd(openPl * rate)}` : `${signed(openPl)} SOL`}</Live></span>}</header>{positions?.length ? <PositionCards rows={positions} onOpen={setPos} /> : <p className="text-ink3 text-xs">{positions ? 'None open. Buys only when every gate passes.' : 'Waiting for the server.'}</p>}</section>
     <section className="space-card bl" aria-label="Latest messages"><header><h2><a href="#/agents">Latest messages</a></h2><a href="#/system" className="num whitespace-nowrap" title={alerts.list[0]?.message}><i className={`inline-block size-1.5 rounded-full mr-1.5 align-middle ${alerts.list[0]?.level === 'critical' ? 'bg-down' : alerts.list.length ? 'bg-warn' : 'bg-ink3'}`} />{alerts.day} alerts, 24 h</a></header><ul className="tile-list">{feed.slice(0, 10).map((e) => <li key={e.id ?? `${e.ts}${e.agent}`} className="tile-row" title={e.conclusion ?? e.task}><i className="size-1.5 rounded-full shrink-0" style={{ background: HUE[e.agent] }} /><span className="truncate"><span className={e.decision === 'VETO' ? 'text-warn' : 'text-ink'}>{words(e.agent)}</span> <span className="text-ink2">{e.conclusion ?? e.task}</span></span><span className="ml-auto num text-ink3 shrink-0">{time(e.ts).slice(0, 5)}</span></li>)}</ul></section>
     <section className="space-card br" aria-label="Strongest candidates"><header><h2><a href="#/radar">Strongest candidates</a></h2><span>score</span></header><ul className="tile-list">{best.slice(0, 10).map((r) => <li key={r.mint}><button className="tile-row" onClick={() => { go(`#/token/${r.mint}`); }}><TokenIcon src={r.icon} s={r.symbol} size={18} /><span className="truncate font-medium">{r.symbol}</span><span className={`ml-auto truncate text-xs ${r.best?.triggered ? 'text-live' : 'text-ink3'}`}>{r.best ? strat(r.best.strategy) : 'No setup'}</span><span className="num w-6 text-right font-medium">{r.alpha ?? '–'}</span></button></li>)}</ul></section>
+    <PositionDrawer id={pos} onClose={() => { setPos(null); }} />
     <Drawer open={!!open} onClose={() => { setOpen(null); }} title={open ? NAME[open] : ''}>{open && <div className="space-y-4"><p className="text-ink2">{agent?.role}</p><KV rows={[['State', agent?.state ?? '–'], ['Working on', agent?.task ?? '–'], ['Authority', agent?.authority ?? '–'], ['Since the server started', plural(w(open), WORK[open])], ['Messages in total', int(agent?.events)], ['Last message', agent?.lastAt ? ago(agent.lastAt) : 'None yet']]} /><a className="btn w-fit" href={PAGE[open][0]}>Open {PAGE[open][1]}</a><div><h3 className="font-medium mb-1">Messages</h3><Feed items={feed.filter((e) => e.agent === open || e.to === open)} max={20} /></div></div>}</Drawer>
   </div>;
 }

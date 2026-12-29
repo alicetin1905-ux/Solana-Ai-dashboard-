@@ -24,6 +24,15 @@ export function supportLevel(h: Frame[], now: number, minutes: number): number |
   return xs.length >= 4 ? Math.min(...xs) : null;
 }
 
+/**
+ * How often each token gets a fresh sell quote. Marks may use half of the Jupiter budget, so exits and entries always have room.
+ * Tokens of the main account come first; tokens held only by tournament accounts get at most half of the marks.
+ */
+export function markIntervals(rpm: number, main: number, others: number): { main: number; others: number } {
+  const budget = rpm * 0.5; const o = Math.max(20_000, others * 60_000 / (budget * 0.5)); const used = others * 60_000 / o;
+  return { main: Math.max(5000, main * 60_000 / (budget - used)), others: main ? o : Math.max(20_000, others * 60_000 / budget) };
+}
+
 /** Marks, protects, recovers and trails every open position, in all accounts. */
 export class PositionManager {
   private readonly quotes = new Map<string, { at: number; spot: number | null; curve: Curve | null; noRoute: boolean }>();
@@ -44,9 +53,8 @@ export class PositionManager {
     for (const m of this.quotes.keys()) if (!by.has(m)) { this.quotes.delete(m); this.reserves.delete(m); }
     if (!by.size) { this.agents.state('runner', 'Idle', 'No open positions'); this.agents.state('recovery', 'Idle', 'No open positions'); return; }
     await this.pollReserves([...by.keys()]).catch((e: unknown) => { log.warn({ err: errMsg(e) }, 'reserve poll failed'); });
-    // Spend at most half of the Jupiter budget on marks, so exits and entries always have room.
-    const interval = Math.max(20_000, (by.size * 60_000) / (this.io.jupiterRpm * 0.5));
-    const res = await Promise.allSettled([...by].map(([mint, ps]) => this.manageMint(mint, ps, interval)));
+    const mine = [...by.values()].filter((ps) => ps.some((p) => p.accountId === MAIN)).length; const every = markIntervals(this.io.jupiterRpm, mine, by.size - mine);
+    const res = await Promise.allSettled([...by].map(([mint, ps]) => this.manageMint(mint, ps, ps.some((p) => p.accountId === MAIN) ? every.main : every.others)));
     for (const r of res) if (r.status === 'rejected') log.warn({ err: errMsg(r.reason) }, 'position management failed');
   }
 
@@ -98,7 +106,7 @@ export class PositionManager {
 
   private modelled(mint: string, c: Curve, raw: bigint): Quote { const out = BigInt(Math.floor(curveOut(c, Number(raw)))); return { inputMint: mint, outputMint: SOL_MINT, inRaw: raw, outRaw: out, minOutRaw: out, impact: 1 - 1 / (1 + c.b * Number(raw)), route: [{ pool: 'modelled from the latest real quote', dex: 'model' }], at: Date.now(), indicative: true }; }
 
-  private async managePosition(p: Pos, q: { curve: Curve | null; noRoute: boolean }, t: TokenState | null, reserveDrop: number | null) {
+  private async managePosition(p: Pos, q: { at: number; curve: Curve | null; noRoute: boolean }, t: TokenState | null, reserveDrop: number | null) {
     const s = this.settings(); const now = Date.now(); const h = t?.frames ?? []; const f = h.at(-1) ?? null; const main = p.accountId === MAIN; this.agents.did(p.state === 'RUNNER_ACTIVE' ? 'runner' : 'recovery');
     const net = (raw: bigint) => bpsCut(BigInt(Math.floor(curveOut(q.curve!, Number(raw)))), s.extraSlippageBps) - txFee(s);
     const full = q.noRoute || !q.curve ? null : net(p.held);
@@ -107,7 +115,7 @@ export class PositionManager {
     const hard: HardExitInput = { verdict: sec?.verdict ?? null, rejectionReason: sec?.rejectionReason ?? null, liquidityDropPct: Math.max(liqDrop ?? 0, reserveDrop ?? 0), liquidityCollapsePct: s.liquidityCollapsePct, noRouteMs: full === null ? now - (p.noRouteSince ?? now) : null, creatorDump: this.intel.creatorDump(p.mint) };
 
     if (full === null) {
-      await this.engine.mark(p, null, 'no sell route', { liquidityUsd: f?.liquidityUsd });
+      await this.engine.mark(p, null, 'no sell route', { at: q.at, liquidityUsd: f?.liquidityUsd });
       if (hard.noRouteMs! > 600_000) {
         if (await this.engine.writeOff(p.id, `No sell route for ${fmt(hard.noRouteMs! / 60_000, 0)} minutes`)) this.closed(p, 'Rug: position written off', 'critical', main);
         return;
@@ -116,12 +124,12 @@ export class PositionManager {
     if (p.state === 'RUNNER_ACTIVE') {
       const value = full === null ? 0 : Number(full); const prof = RUNNER_PROFILES[p.runnerProfile]; const age = t ? this.u.ageMs(t) : null;
       const d = decideRunner({ profile: p.runnerProfile, trailScale: s.runnerTrailScale, value, peak: Math.max(Number(p.runnerPeak ?? 0n), value), volatility5mPct: vol, change5m: f?.change5m ?? null, buySell: f ? buySellRatio(f) : null, volumeAccel: f ? volumeAcceleration(f, age) : null, liquidityGrowth15m: growthPct(h, 'liquidityUsd', now, 900_000), exitability: exitSc, support: supportLevel(h, now, prof.supportMinutes), price: f?.priceUsd ?? null, reduceStage: p.reduceStage, ageHours: (now - (p.runnerStartedAt ?? now)) / 3_600_000, maxHours: s.maxRunnerHours, hard });
-      if (full !== null) await this.engine.mark(p, full, main ? 'jupiter quote' : 'modelled from quote', { liquidityUsd: f?.liquidityUsd, trailPct: d.trailPct });
+      if (full !== null) await this.engine.mark(p, full, main ? 'jupiter quote' : 'modelled from quote', { at: q.at, liquidityUsd: f?.liquidityUsd, trailPct: d.trailPct });
       if (main) this.agents.state('runner', 'Monitoring position', `${p.symbol}: ${d.reason}`);
       if (d.action !== 'HOLD') await this.sell(p, q.curve, d.action === 'EXIT' ? p.held : BigInt(Math.ceil(Number(p.held) * d.fraction)), d.action === 'EXIT' ? 'exit' : 'reduce', d.reason, d.rug, hardExit(hard) !== null);
       return;
     }
-    if (full !== null) await this.engine.mark(p, full, main ? 'jupiter quote' : 'modelled from quote', { liquidityUsd: f?.liquidityUsd });
+    if (full !== null) await this.engine.mark(p, full, main ? 'jupiter quote' : 'modelled from quote', { at: q.at, liquidityUsd: f?.liquidityUsd });
     const x = hardExit(hard); if (x) { await this.sell(p, q.curve, p.held, 'exit', x.reason, x.rug, true); return; }
     if (full === null) return;
     const mult = Number(full + p.recovered) / Number(p.cost); const held = (now - p.openedAt) / 60_000;

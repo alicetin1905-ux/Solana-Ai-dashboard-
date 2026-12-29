@@ -91,5 +91,10 @@
 @media (max-width: 1099px) { .space-card.tl { order: -1; grid-column: 1 / -1; } .space-card.tl .space-curve { flex: none; min-height: 0; height: 0; overflow: hidden; } .space-card > .tile-list { height: 184px; flex: none; } }
 @media (min-width: 1100px) {
   .space { display: block; height: calc(100dvh - 134px); min-height: 540px; margin: 0 -1.5rem; } .space-view { height: 100%; margin: 0; }
-  .space-card { position: absolute; width: clamp(200px, 19.5%, 300px); background: color-mix(in oklab, var(--color-surface) 78%, transparent); } .tl, .tr { top: 4px; height: 32%; max-height: none; } .space-card.tr { height: auto; max-height: 32%; } .tr > .tile-list { display: block; } .bl, .br { bottom: 20px; height: 24.5%; max-height: none; } .tl, .bl { left: 1.5rem; } .tr, .br { right: 1.5rem; }
+  .space-card { position: absolute; width: clamp(200px, 19.5%, 300px); background: color-mix(in oklab, var(--color-surface) 78%, transparent); } .tl, .tr { top: 4px; height: 32%; max-height: none; } .space-card.tr { height: auto; max-height: 34%; width: clamp(236px, 22%, 330px); } .bl, .br { bottom: 20px; height: 24.5%; max-height: none; } .tl, .bl { left: 1.5rem; } .tr, .br { right: 1.5rem; }
 }
+
+/* --- open positions --- */
+.pos-list { height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin: 0 -6px; } .pos-list > li + li { border-top: 1px solid var(--color-line); }
+.pos-card { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 7px 6px; text-align: left; border-radius: 8px; } .pos-card:hover { background: var(--color-raised); }
+.pos-bar { position: relative; display: block; height: 4px; border-radius: 2px; background: var(--color-line); } .pos-bar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; transition: left .4s, width .4s; } .pos-bar b { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--color-ink2); }
