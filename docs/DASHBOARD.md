@@ -61,6 +61,8 @@ The figures turn all the time; that is decoration. Particles are not: the server
 
 With reduced motion the scene stands still and lines light up instead. On a slow computer the view lowers its resolution, then drops the glow. Without WebGL the tiles are shown.
 
+The light of the scene is set with **3D overview brightness** under Settings, Display (default 55%).
+
 **Open positions** shows the result if everything were sold now, after fees. The bar runs from the stop loss on the left, through what was paid (the mark), to doubled on the right. The time is the age of the sell quote behind the value; it turns amber after 45 seconds.
 
 Click the coin's icon or name for its price chart, or anywhere else on the card for the position details.

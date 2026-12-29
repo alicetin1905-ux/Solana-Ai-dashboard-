@@ -29,6 +29,7 @@ export default function Scene({ portfolio, best, alerts, onLabel, onFail }: { po
     });
     return () => { stop(); timers.forEach(clearTimeout); st.dispose(); stage.current = null; };
   }, []);
+  useEffect(() => { stage.current?.glow(prefs.glow); }, [prefs.glow]);
   useEffect(() => { const q = matchMedia('(prefers-reduced-motion: reduce)'); const f = () => { stage.current?.calm(prefs.reducedMotion || q.matches); }; f(); q.addEventListener('change', f); return () => { q.removeEventListener('change', f); }; }, [prefs.reducedMotion]);
 
   const rows = radar ?? []; const c = s?.counters ?? {}; const live = positions?.filter((p) => p.state !== 'ENTRY_PENDING') ?? []; const run = live.filter((p) => p.state === 'RUNNER_ACTIVE').length; const w = (id: AgentId) => s?.work[id] ?? 0; const plural = (n: number, x: string) => `${int(n)} ${x}${n === 1 ? '' : 's'}`;
@@ -38,7 +39,7 @@ export default function Scene({ portfolio, best, alerts, onLabel, onFail }: { po
   const tag = (id: string) => (e: HTMLElement | null) => { if (e) tags.current.set(id, e); else tags.current.delete(id); };
 
   return <div className="space">
-    <div className="space-view"><canvas ref={canvas} aria-hidden className="absolute inset-0 size-full" />
+    <div className="space-view"><canvas style={{ opacity: 0.35 + prefs.glow * 0.0065 }} ref={canvas} aria-hidden className="absolute inset-0 size-full" />
       <div ref={tag('market')} className="space-tag pointer-events-none"><div className="space-core"><h2 className="text-xs text-ink">Market agent</h2><div className="text-2xl font-semibold num leading-tight">{s ? <Live v={s.universe}>{int(s.universe)}</Live> : '–'}</div><div className="text-xs text-ink2">{s ? s.market.regime : 'Connecting'}</div></div></div>
       {(Object.keys(HUE) as AgentId[]).map((id) => { const m = said[id]; return <button key={id} ref={tag(id)} className="space-tag space-agent" onClick={() => { setOpen(id); }} onMouseEnter={() => { stage.current?.focus(id); }} onMouseLeave={() => { stage.current?.focus(null); }} onFocus={() => { stage.current?.focus(id); }} onBlur={() => { stage.current?.focus(null); }}><span className="block" style={{ height: 'var(--r)' }} /><span className="block text-[13px] font-medium" style={{ color: `color-mix(in oklab, ${HUE[id]} 55%, white)` }}>{NAME[id]}</span><span className={`space-line num ${m ? COLOR[m.tone] : 'text-ink2'}`}>{m ? m.text : metric[id]}</span></button>; })}
       {s && <p className="space-sources text-xs text-ink3 num"><i className={`inline-block size-1.5 rounded-full mr-1.5 align-middle ${online === s.sources.length ? 'bg-up' : 'bg-warn'}`} />{online} of {s.sources.length} data sources online</p>}
