@@ -23,6 +23,7 @@ export async function trackRejections(db: Db) {
   }
   for (const r of await db.query('select id, price_usd, max_price_usd, last_price_usd, last_liquidity_usd, liquidity_usd from rejections where done = false and ts < $1', [now - DAY]))
     await db.query('update rejections set done = true, outcome = $2 where id = $1', [r.id, classifyOutcome({ price: r.price_usd, max: r.max_price_usd, last: r.last_price_usd, liquidity: r.last_liquidity_usd, liquidityAtRejection: r.liquidity_usd })]);
+  return mints.length;
 }
 
 /** Per filter: how often it stopped losers and how often it stopped runners. Uses finished observations only. */

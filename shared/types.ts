@@ -354,6 +354,8 @@ export interface SystemStatus {
   tasks: { name: string; lastRunAt: number | null; lastOkAt: number | null; lastError: string | null; runs: number; failures: number }[];
   market: { regime: string; detail: string };
   counters: Record<string, number>;
+  /** Items each agent has really processed since the server started. */
+  work: Partial<Record<AgentId, number>>;
 }
 
 export type WsMessage =

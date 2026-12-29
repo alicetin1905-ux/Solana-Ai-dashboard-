@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent, PortfolioDto, PositionDto, SystemEvent, SystemStatus } from '../../shared/types.ts';
-import { arc, type Box, flowsBetween, LINKS, route, type Snapshot, TILES } from '../../web/src/flows.ts';
+import { arc, type Box, flowsBetween, LINKS, route, type Snapshot, TILES, trafficBetween } from '../../web/src/flows.ts';
 
 const NOW = 1_000_000;
 const status = (counters: Record<string, number>, rug = 1, startedAt = 1) => ({ startedAt, counters, sources: [{ name: 'rugcheck', lastOkAt: rug }] }) as unknown as SystemStatus;
@@ -39,6 +39,19 @@ describe('overview pulses', () => {
   it('reports new exit values and closed trades', () => {
     const pos = (markAt: number) => [{ id: 1, symbol: 'AAA', markAt } as PositionDto]; const pf = (closedPositions: number, realizedSol: number) => ({ closedPositions, realizedSol }) as PortfolioDto;
     expect(flowsBetween({ ...base, positions: pos(1), portfolio: pf(0, 0) }, { ...base, positions: pos(2), portfolio: pf(1, -0.2) }, NOW).map((f) => `${f.to} ${f.tone} ${f.label}`)).toEqual(['portfolio data New exit value for AAA', 'results bad 1 trade closed']);
+  });
+});
+
+describe('3D overview particles', () => {
+  const st = (work: SystemStatus['work'], requests: number, errors = 0, lastOkAt = 1, startedAt = 1) => ({ startedAt, counters: {}, work, sources: [{ name: 'jupiter', requests, errors, rateLimited: 0, lastOkAt }] }) as unknown as SystemStatus;
+  const from = { ...base, status: st({ alpha: 5, discovery: 1 }, 10) }; const go = (next: SystemStatus) => trafficBetween(from, { ...from, status: next }, NOW).map((x) => `${x.from}>${x.to} ${x.n}`);
+  it('stay away when no counter moved, when a request failed, and after a restart', () => {
+    expect(go(st({ alpha: 5, discovery: 1 }, 10))).toEqual([]); expect(go(st({ alpha: 5, discovery: 1 }, 11, 1))).toEqual([]); expect(go(st({ alpha: 50 }, 90, 0, 9, 2))).toEqual([]);
+  });
+  it('match the work that was really done', () => { expect(go(st({ alpha: 8, discovery: 3 }, 12))).toEqual(['source:jupiter>market 2', 'discovery>market 2', 'market>alpha 3', 'alpha>market 3']); });
+  it('carry each new agent message once, with its real recipient', () => {
+    const e = agent({ agent: 'security', to: 'risk', decision: 'VETO' }); expect(trafficBetween(base, { ...base, feed: [e] }, NOW)).toMatchObject([{ from: 'security', to: 'risk', n: 1, tone: 'warn', kind: 'message' }]);
+    expect(trafficBetween({ ...base, feed: [e] }, { ...base, feed: [e] }, NOW)).toEqual([]); expect(trafficBetween(base, { ...base, feed: [agent({ ts: NOW - 60_000 })] }, NOW)).toEqual([]);
   });
 });
 

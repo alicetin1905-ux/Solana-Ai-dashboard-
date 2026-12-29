@@ -35,7 +35,7 @@ test('the account cannot be reset by accident', async ({ page }) => {
 });
 
 test('layout and motion preferences persist', async ({ page }) => {
-  await open(page, 'overview', 'Overview'); await page.getByRole('button', { name: 'Layout' }).click(); await page.getByRole('checkbox', { name: 'Alerts' }).uncheck(); await expect(page.getByRole('heading', { name: 'Alerts' })).toHaveCount(0);
+  await open(page, 'overview', 'Overview'); await page.getByRole('button', { name: 'Tiles' }).click(); await page.getByRole('button', { name: 'Layout' }).click(); await page.getByRole('checkbox', { name: 'Alerts' }).uncheck(); await expect(page.getByRole('heading', { name: 'Alerts' })).toHaveCount(0);
   await page.reload(); await expect(page.getByRole('heading', { name: 'Open positions' })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Alerts' })).toHaveCount(0);
 });
 
@@ -66,8 +66,21 @@ test('start-up does not claim success without a server', async ({ page }) => {
   await page.routeWebSocket(/\/api\/ws/, (ws) => { void ws.close(); }); await page.goto('/'); await expect(page.getByText('Server not reachable')).toBeVisible({ timeout: 16_000 }); await expect(page.getByText('All set')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 });
 });
 test('the overview shows every tile on one screen and pulses only for real data', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 }); await open(page, 'overview', 'Overview'); await expect(page.getByLabel('Portfolio')).toContainText('SOL start');
+  await page.setViewportSize({ width: 1440, height: 900 }); await open(page, 'overview', 'Overview'); await page.getByRole('button', { name: 'Tiles' }).click(); await expect(page.getByLabel('Portfolio')).toContainText('SOL start');
   const tiles = page.locator('.tile'); await expect(tiles).toHaveCount(12); for (const t of await tiles.all()) { const r = (await t.boundingBox())!; expect(r.y + r.height).toBeLessThanOrEqual(900); }
   await expect(page.locator('[data-pulse]').first()).toBeAttached({ timeout: 25_000 });
   await page.getByRole('link', { name: 'Token radar' }).click(); await expect(page.getByRole('heading', { level: 1, name: 'Live radar' })).toBeVisible();
+});
+
+const AGENTS = ['Discovery', 'Alpha research', 'Creator checks', 'Smart money', 'Security', 'Risk manager', 'Entry', 'Capital recovery', 'Runner', 'Learning', 'Reporting'];
+test('the 3D overview shows the market agent and all agents on one screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await open(page, 'overview', 'Overview'); await expect(page.getByRole('heading', { name: 'Market agent' })).toBeVisible();
+  const tags = page.locator('.space-agent'); await expect(tags).toHaveCount(AGENTS.length); await expect(tags.first()).toHaveAttribute('style', /translate/);
+  for (const name of AGENTS) { const r = (await tags.filter({ hasText: name }).first().boundingBox())!; expect(r.x, name).toBeGreaterThanOrEqual(212); expect(r.x + r.width, name).toBeLessThanOrEqual(1440); expect(r.y + r.height, name).toBeLessThanOrEqual(900); }
+  await expect(page.getByText(/market agent: /i)).toBeVisible({ timeout: 25_000 });
+  await tags.filter({ hasText: 'Risk manager' }).dispatchEvent('click'); await expect(page.getByRole('dialog')).toContainText('Veto: cannot be overridden');
+});
+test('without 3D graphics the overview falls back to tiles and says so', async ({ page }) => {
+  await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: any[]) { return String(a[0]).startsWith('webgl') ? null : (get as any).apply(this, a); } as any; });
+  await open(page, 'overview', 'Overview'); await expect(page.getByText('This browser cannot draw the 3D view')).toBeVisible(); await expect(page.locator('.tile')).toHaveCount(12);
 });

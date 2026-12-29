@@ -63,3 +63,25 @@ export function arc(p: Pt[], rnd: () => number, amp = 4.5, step = 8): Pt[] {
   for (let i = 1; i < p.length; i++) { const [x1, y1] = p[i - 1]!; const [x2, y2] = p[i]!; const len = Math.hypot(x2 - x1, y2 - y1); const k = Math.max(2, Math.round(len / step)); if (len) for (let j = 1; j < k; j++) { const t = j / k; const o = (rnd() * 2 - 1) * amp; out.push([x1 + (x2 - x1) * t - (y2 - y1) / len * o, y1 + (y2 - y1) * t + (x2 - x1) / len * o]); } out.push([x2, y2]); }
   return out;
 }
+
+export type Node = AgentId | 'market' | `source:${string}`;
+/** `n` items went from one node to another. Messages between agents pass through the market agent. */
+export interface Traffic { from: Node; to: Node; n: number; tone: Tone; kind: 'data' | 'message'; label: string }
+/** What one unit of work is, per agent. */
+export const WORK: Record<AgentId, string> = { discovery: 'token sighting', alpha: 'token', entry: 'trigger check', security: 'security review', creator: 'creator profile', smart_money: 'wallet signal', risk: 'gate check', recovery: 'position check', runner: 'runner check', learning: 'rejected token', reporting: 'equity point' };
+
+/** The same rule as flowsBetween, for the 3D view: only counters that went up and new messages move anything. */
+export function trafficBetween(prev: Snapshot, next: Snapshot, now: number): Traffic[] {
+  const out: Traffic[] = []; const a = prev.status; const b = next.status;
+  if (a && b && a !== b && a.startedAt === b.startedAt) {
+    const ok = (s: SystemStatus['sources'][number]) => s.requests - s.errors - s.rateLimited;
+    for (const s of b.sources) { const p = a.sources.find((x) => x.name === s.name); const d = p ? ok(s) - ok(p) : 0; const heard = p && (s.lastOkAt ?? 0) > (p.lastOkAt ?? 0); const k = Math.max(d, heard ? 1 : 0); if (k > 0) out.push({ from: `source:${s.name}`, to: 'market', n: k, tone: 'data', kind: 'data', label: `${s.name}: ${n(k, 'answer')}` }); }
+    for (const id of Object.keys(WORK) as AgentId[]) {
+      const d = (b.work[id] ?? 0) - (a.work[id] ?? 0); if (d <= 0) continue; const label = n(d, WORK[id]);
+      if (id !== 'discovery') out.push({ from: 'market', to: id, n: d, tone: 'data', kind: 'data', label }); // what the agent read
+      out.push({ from: id, to: 'market', n: d, tone: 'data', kind: 'data', label }); // what it gave back
+    }
+  }
+  if (prev.feed !== next.feed) { const seen = new Set(prev.feed.map((e) => e.id ?? `${e.ts}${e.agent}`)); for (const e of next.feed) if (!seen.has(e.id ?? `${e.ts}${e.agent}`) && now - e.ts < STALE) out.push({ from: e.agent, to: e.to ?? 'market', n: 1, tone: fromAgent(e).tone, kind: 'message', label: e.conclusion ?? e.task }); }
+  return out;
+}

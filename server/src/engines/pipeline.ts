@@ -26,7 +26,7 @@ export class Pipeline {
 
   onFrame(t: TokenState) {
     const f = t.frames.at(-1)!; const now = Date.now(); const m = t.meta; const s = this.settings();
-    this.counters.evaluations++;
+    this.counters.evaluations++; this.agents.did('alpha');
     const age = this.u.ageMs(t, now); const life = classifyLifecycle({ frame: f, history: t.frames, dex: m.dex, createdAt: m.createdAt, poolCreatedAt: m.poolCreatedAt, now });
     if (life !== t.lifecycle) { t.lifecycle = life; t.persisted = false; }
     t.alpha = alphaScore(f, t.frames, age, t.smart.independentBuyers, now);
@@ -35,6 +35,7 @@ export class Pipeline {
 
     const base = (f.liquidityUsd ?? 0) >= s.minLiquidityUsd && (f.vol5m ?? 0) >= s.minVolume5mUsd && age !== null && age >= s.minAgeMin * 60_000 * 0.6;
     if (!base) return;
+    this.agents.did('entry'); // an eligible token was checked for a trigger
     const best = Math.max(...t.signals.map((x) => x.score)); const trig = t.signals.some((x) => x.triggered);
     const ttl = t.security?.verdict === 'REJECT' ? 1_800_000 : (trig ? s.securityTtlSec : 600) * 1000;
     if ((trig || best >= s.minStrategyScore - 15 || t.alpha.score >= 50) && now - t.deepAt > ttl && !t.analysing) this.queue.set(m.mint, t.alpha.score + (trig ? 100 : 0) + (t.security ? 0 : 20));
@@ -74,7 +75,7 @@ export class Pipeline {
       for (const a of accounts) {
         const sig = a.kind === 'main' ? trig[0]! : t.signals.find((x) => x.strategy === a.config.strategy && x.triggered); if (!sig) continue;
         const risk = evaluateRisk({ now: Date.now(), settings: s, strategy: sig.strategy, signal: sig, security: t.security, exit: t.exit, frame: t.frames.at(-1) ?? null, ageMs: this.u.ageMs(t), sizeSol: s.entrySizeSol, account: await this.engine.riskState(a.id, m.mint, m.creator), system: { degradedCritical: this.blockers(), killSwitch: s.killSwitch } });
-        if (a.kind === 'main') await this.logDecision(t, sig, risk.approved, risk.gates);
+        this.agents.did('risk'); if (a.kind === 'main') await this.logDecision(t, sig, risk.approved, risk.gates);
         if (risk.approved) plans.push({ a, sig, gates: risk.gates });
       }
       if (plans.length) await this.enter(t, plans);

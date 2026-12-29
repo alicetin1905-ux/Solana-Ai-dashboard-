@@ -43,7 +43,7 @@ export class Universe {
 
   add(a: { mint: string; source: string; symbol?: string; name?: string; creator?: string | null; createdAt?: number | null; pool?: string | null; dex?: string | null; launchpad?: string | null; trending?: boolean }): TokenState | null {
     if (!isAddress(a.mint) || EXCLUDED.has(a.mint)) return null;
-    const now = Date.now(); let t = this.tokens.get(a.mint);
+    this.agents.did('discovery'); const now = Date.now(); let t = this.tokens.get(a.mint);
     if (t) {
       this.counters.duplicates++;
       if (!t.meta.sources.includes(a.source)) { t.meta.sources.push(a.source); t.persisted = false; }

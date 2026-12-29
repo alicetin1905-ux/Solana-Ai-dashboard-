@@ -3,8 +3,8 @@ import type { AgentEvent, AgentStatus, PortfolioDto, PositionDto, RadarRow, Syst
 import { getToken } from './api.ts';
 import { type TileId, TILES } from './flows.ts';
 
-export interface Prefs { reducedMotion: boolean; /** play the start-up sequence */ startup: boolean; dense: boolean; board: { id: TileId; on: boolean }[]; radarCols: Record<string, boolean>; currency: 'SOL' | 'USD' }
-const defaults: Prefs = { reducedMotion: false, startup: true, dense: false, board: TILES.map((id) => ({ id, on: true })), radarCols: {}, currency: 'SOL' };
+export interface Prefs { reducedMotion: boolean; /** play the start-up sequence */ startup: boolean; dense: boolean; board: { id: TileId; on: boolean }[]; radarCols: Record<string, boolean>; currency: 'SOL' | 'USD'; overview3d: boolean }
+const defaults: Prefs = { reducedMotion: false, startup: true, dense: false, board: TILES.map((id) => ({ id, on: true })), radarCols: {}, currency: 'SOL', overview3d: true };
 const loadPrefs = (): Prefs => { try { const p = { ...defaults, ...JSON.parse(localStorage.getItem('lab.prefs') ?? '{}') } as Prefs; p.board = [...p.board.filter((x) => TILES.includes(x.id)), ...TILES.filter((id) => !p.board.some((x) => x.id === id)).map((id) => ({ id, on: true }))]; return p; } catch { return defaults; } };
 
 interface State {

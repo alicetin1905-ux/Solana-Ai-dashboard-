@@ -1,14 +1,15 @@
-import { SlidersHorizontal } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { LayoutGrid, Orbit, SlidersHorizontal } from 'lucide-react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import type { AgentId, RadarRow, Verdict } from '../../../shared/types.ts';
 import { useApi } from '../api.ts';
-import type { Flow, TileId } from '../flows.ts';
+import type { Flow, TileId, Traffic } from '../flows.ts';
 import { ago, dur, int, mult, pct, signed, sol, spct, strat, time, usd, words } from '../format.ts';
 import { useLab } from '../store.ts';
-import { ErrorBox, go, Live, Panel, TokenIcon, tone, useNow } from '../ui.tsx';
+import { ErrorBox, go, Live, Panel, Skeleton, TokenIcon, tone, useNow } from '../ui.tsx';
 import { Board, type TileDef } from './Board.tsx';
 import { PositionDrawer } from './PositionDrawer.tsx';
 
+const Scene = lazy(() => import('./Scene.tsx'));
 export const TITLES: Record<TileId, string> = { sources: 'Data sources', radar: 'Token radar', security: 'Security', portfolio: 'Portfolio', creators: 'Creator checks', candidates: 'Strongest candidates', risk: 'Risk and entries', positions: 'Open positions', log: 'Agent log', wallets: 'Smart money', alerts: 'Alerts', results: 'Results and learning' };
 const dash = <span className="text-ink3">–</span>;
 const SHADES: [Verdict, string, string][] = [['PASS', 'Pass', '#10a37f'], ['CAUTION', 'Caution', '#c98500'], ['REJECT', 'Reject', '#e5484d'], ['UNKNOWN', 'Unknown', '#7f8a9e'], ['DATA_DEGRADED', 'Data degraded', '#7f8a9e']];
@@ -24,7 +25,7 @@ const TokenRow = ({ r, right }: { r: RadarRow; right: React.ReactNode }) => <li>
 
 export function Overview() {
   const { portfolio: p, positions, radar, feed, events, status: s, agents, prefs, setPrefs, conn } = useLab(); const eq = useApi<any[]>('equity?hours=168', 60_000); const [open, setOpen] = useState<number | null>(null); const [edit, setEdit] = useState(false); const [flow, setFlow] = useState<Flow | null>(null); const now = useNow(1000);
-  const onFlow = useCallback((f: Flow) => { setFlow(f); }, []);
+  const onFlow = useCallback((f: Flow) => { setFlow(f); }, []); const [heard, setHeard] = useState<Traffic | null>(null); const [noGl, setNoGl] = useState(false); const space = prefs.overview3d && !noGl; const who = (x: string) => (x === 'market' ? 'market agent' : words(x.replace('source:', '')).toLowerCase());
   const money = (x: number | null | undefined, d = 3) => (prefs.currency === 'USD' && p?.solUsd ? usd(x == null ? null : x * p.solUsd) : sol(x, d)); const pl = (x: number | null | undefined) => <span className={tone(x)}>{prefs.currency === 'USD' && p?.solUsd ? usd(x == null ? null : x * p.solUsd) : signed(x)}</span>;
   const move = (i: number, d: number) => { const o = [...prefs.board]; const [x] = o.splice(i, 1); o.splice(i + d, 0, x!); setPrefs({ board: o }); };
   const ag = (id: AgentId) => agents.find((a) => a.id === id); const when = (id: AgentId) => { const t = ag(id)?.lastAt; return t ? ago(Math.min(t, now)) : undefined; };
@@ -59,12 +60,14 @@ export function Overview() {
     results: { href: '#/history', go: 'Open Trade history', note: p ? `${p.closedPositions} closed` : undefined, big: p?.winRate == null ? dash : pct(p.winRate * 100, 0), sub: p?.closedPositions ? 'win rate' : 'win rate after the first closed trade',
       more: <div className="h-full flex flex-col gap-2">{p && <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs"><Pair l="Average win">{sol(p.avgWinSol, 2)}</Pair><Pair l="Profit factor">{p.profitFactor === null ? '–' : mult(p.profitFactor)}</Pair><Pair l="Average loss">{sol(p.avgLossSol, 2)}</Pair><Pair l="Rug losses">{p.rugLosses}</Pair><Pair l="Fees">{sol(p.feesSol)}</Pair><Pair l="Slippage">{sol(p.slippageSol)}</Pair></dl>}<div className="flex-1 min-h-0">{said('learning', 'reporting')}</div></div> },
   };
+  const wallet = <><header><h2><a href="#/analytics">Portfolio</a></h2><span className="num">{p ? `drawdown ${pct(p.drawdownPct)}` : ''}</span></header><div className="tile-big num">{p ? <><Live v={p.equitySol}>{money(p.equitySol, 2)}</Live><span className="text-sm font-normal text-ink3 ml-1">{prefs.currency}</span></> : dash}</div>{p && <p className="text-xs text-ink2 num"><span className={tone(p.returnPct)}>{spct(p.returnPct, 2)}</span> since {sol(p.initialSol, 0)} SOL start</p>}<div className="space-curve">{eq.data && <Curve d={lean} />}</div>{p && <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs"><Pair l="Free">{money(p.availableSol, 2)}</Pair><Pair l="Realized">{pl(p.realizedSol)}</Pair><Pair l="Win rate">{p.winRate === null ? '–' : pct(p.winRate * 100, 0)}</Pair><Pair l="Open P/L">{pl(p.unrealizedSol)}</Pair></dl>}{!!p?.unpricedPositions && <p className="text-warn text-xs">{p.unpricedPositions} without a sell route, counted as zero</p>}</>;
   return <><div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3"><h1 className="text-xl font-semibold tracking-tight">Overview</h1>
-    <p className="hidden md:block min-w-0 flex-1 truncate text-ink3 text-xs">{flow ? <><span className="text-ink2">{TITLES[flow.from]} to {TITLES[flow.to].toLowerCase()}:</span> {flow.label}</> : 'Lines light up when data moves between tiles'}</p>
+    <p className="hidden md:block min-w-0 flex-1 truncate text-ink3 text-xs">{space ? (heard ? <><span className="text-ink2">{words(who(heard.from))} to {who(heard.to)}:</span> {heard.label}</> : 'Every flying particle is real data') : flow ? <><span className="text-ink2">{TITLES[flow.from]} to {TITLES[flow.to].toLowerCase()}:</span> {flow.label}</> : 'Lines light up when data moves between tiles'}</p>
     <ul className="hidden xl:flex gap-3 text-xs text-ink3" aria-label="Pulse colours">{[['bg-live', 'Data'], ['bg-up', 'Approved, money in'], ['bg-warn', 'Refused, warning'], ['bg-down', 'Failed, lost']].map(([dot, l]) => <li key={l} className="flex items-center gap-1.5"><i className={`size-1.5 rounded-full ${dot}`} />{l}</li>)}</ul>
-    <div className="ml-auto flex gap-2"><button className="btn" onClick={() => { setPrefs({ currency: prefs.currency === 'SOL' ? 'USD' : 'SOL' }); }}>Show {prefs.currency === 'SOL' ? 'USD' : 'SOL'}</button><button className="btn" aria-expanded={edit} onClick={() => { setEdit(!edit); }}><SlidersHorizontal size={15} />Layout</button></div></div>
+    <div className="ml-auto flex gap-2"><button className="btn" onClick={() => { setPrefs({ currency: prefs.currency === 'SOL' ? 'USD' : 'SOL' }); }}>Show {prefs.currency === 'SOL' ? 'USD' : 'SOL'}</button><button className="btn" onClick={() => { setNoGl(false); setEdit(false); setPrefs({ overview3d: !space }); }}>{space ? <LayoutGrid size={15} /> : <Orbit size={15} />}{space ? 'Tiles' : '3D view'}</button>{!space && <button className="btn" aria-expanded={edit} onClick={() => { setEdit(!edit); }}><SlidersHorizontal size={15} />Layout</button>}</div></div>
     {edit && <Panel className="mb-4" title="Tiles on this page" note="Saved in this browser"><ul className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">{prefs.board.map((x, i) => <li key={x.id} className="flex items-center gap-2"><label className="flex items-center gap-2 flex-1"><input type="checkbox" checked={x.on} onChange={() => { setPrefs({ board: prefs.board.map((y) => (y.id === x.id ? { ...y, on: !y.on } : y)) }); }} />{TITLES[x.id]}</label><button className="btn" disabled={i === 0} onClick={() => { move(i, -1); }} aria-label={`Move ${TITLES[x.id]} earlier`}>Earlier</button><button className="btn" disabled={i === prefs.board.length - 1} onClick={() => { move(i, 1); }} aria-label={`Move ${TITLES[x.id]} later`}>Later</button></li>)}</ul></Panel>}
     {conn === 'offline' && <div className="mb-3"><ErrorBox msg="The lab server is not reachable. Start it with npm start; this page reconnects by itself." /></div>}
-    <Board tiles={prefs.board.filter((x) => x.on).map((x) => ({ id: x.id, title: TITLES[x.id], ...def[x.id] }))} onFlow={onFlow} />
+    {noGl && prefs.overview3d && <p className="mb-3 text-ink2">This browser cannot draw the 3D view, so the tiles are shown.</p>}
+    {space ? <Suspense fallback={<Skeleton h={600} />}><Scene portfolio={wallet} best={best} alerts={{ day: `${int(day.length)}${cut ? '+' : ''}`, list: day }} onLabel={setHeard} onFail={() => { setNoGl(true); }} /></Suspense> : <Board tiles={prefs.board.filter((x) => x.on).map((x) => ({ id: x.id, title: TITLES[x.id], ...def[x.id] }))} onFlow={onFlow} />}
     <PositionDrawer id={open} onClose={() => { setOpen(null); }} /></>;
 }

@@ -54,7 +54,7 @@ log.info({ restored: await u.restore(heldMints), openPositions: heldMints.length
 const sup = new Supervisor((task, err) => { events.emit('warn', 'TASK_FAILED', `${task}: ${err}`, null, { task }, 300_000); });
 const status = (): SystemStatus => {
   const b = [...blockers()]; if (settings().killSwitch) b.unshift('Kill switch is on');
-  return { startedAt, now: Date.now(), mode: 'PAPER', entriesAllowed: b.length === 0, entryBlockers: b, killSwitch: settings().killSwitch, database: db.kind, universe: u.tokens.size, candidates: [...u.tokens.values()].filter((t) => t.signals.some((s) => s.triggered)).length, solUsd: u.solUsd, llm: { enabled: llm.enabled, calls: llm.calls }, sources: sources.map((s) => s.health()), tasks: sup.status(), market: pipeline.regime(), counters: { ...u.counters, ...pipeline.counters, reviewQueue: pipeline.queued } };
+  return { startedAt, now: Date.now(), mode: 'PAPER', entriesAllowed: b.length === 0, entryBlockers: b, killSwitch: settings().killSwitch, database: db.kind, universe: u.tokens.size, work: { ...agents.work }, candidates: [...u.tokens.values()].filter((t) => t.signals.some((s) => s.triggered)).length, solUsd: u.solUsd, llm: { enabled: llm.enabled, calls: llm.calls }, sources: sources.map((s) => s.health()), tasks: sup.status(), market: pipeline.regime(), counters: { ...u.counters, ...pipeline.counters, reviewQueue: pipeline.queued } };
 };
 
 // --- loops -----------------------------------------------------------------
@@ -69,9 +69,9 @@ let i = 0; for (const [name, s] of Object.entries(u.discovery)) sup.add(`discove
 sup.add('review queue', 1000, () => pipeline.work(), 3000);
 sup.add('positions', 5000, () => pm.tick(), 2500);
 sup.add('smart money', 60_000, () => intel.updateSignals(), 45_000);
-sup.add('missed opportunities', 60_000, () => trackRejections(db), 60_000);
+sup.add('missed opportunities', 60_000, async () => { agents.did('learning', await trackRejections(db)); }, 60_000);
 sup.add('evict', 30_000, async () => { u.evict(); }, 30_000);
-sup.add('equity', 60_000, async () => { for (const a of await engine.accounts()) await engine.recordEquity(a.id); }, 10_000);
+sup.add('equity', 60_000, async () => { for (const a of await engine.accounts()) { await engine.recordEquity(a.id); agents.did('reporting'); } }, 10_000);
 sup.add('learning', 3_600_000, () => learning.run(), 300_000);
 sup.add('daily reports', 1_800_000, async () => { const [r] = await db.query(`select max(ts) ts from reports where kind = 'daily'`); if (Date.now() - (r?.ts ?? startedAt) > 86_400_000) for (const k of ['daily', 'strategy', 'security', 'missed'] as const) await learning.report(k); }, 600_000);
 sup.add('retention', 3_600_000, async () => {

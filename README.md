@@ -56,7 +56,7 @@ No score, strategy or agent can override a refusal. Details are in [Security mod
 
 ## Using the dashboard
 
-- **Overview:** every part of the lab as a live tile on one screen. A pulse runs along a line when data really moves between two tiles. **Stop entries** at the top blocks new trades at once.
+- **Overview:** a 3D view with the market agent in the middle and every agent around it. Particles fly only when data really moves. **Tiles** switches to a flat view. **Stop entries** at the top blocks new trades at once.
 - **Live radar:** all tracked tokens. Click one for its chart, checks and sale simulator.
 - **Trading arena / Runners:** open positions and how close they are to an exit.
 - **Trade history:** click a trade for its complete record.

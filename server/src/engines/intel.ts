@@ -45,7 +45,7 @@ export class Intel {
         t.exit = await this.exitability(t, s.entrySizeSol, null, false).catch((e: unknown) => { log.warn({ mint: m.mint, err: errMsg(e) }, 'exit quote failed'); return null; });
         r = evaluate();
       }
-      const prev = t.security; t.security = r; t.deepAt = Date.now();
+      const prev = t.security; t.security = r; t.deepAt = Date.now(); this.agents.did('security');
       await this.db.query('insert into security_reports (mint, ts, verdict, score, report) values ($1,$2,$3,$4,$5::jsonb)', [m.mint, r.ts, r.verdict, r.score, JSON.stringify(r)]);
       const veto = r.verdict !== 'PASS' && !(r.verdict === 'CAUTION' && s.allowCaution);
       if (prev?.verdict !== r.verdict || veto) this.agents.report('security', { state: veto ? 'Vetoing' : 'Analyzing', task: `Security review of ${m.symbol}`, mint: m.mint, to: 'risk', decision: veto ? 'VETO' : r.verdict, confidence: r.confidence, conclusion: `${r.verdict} (${r.score}/100)${r.rejectionReason ? `: ${r.rejectionReason}` : ''}`, refs: r.sources.filter((x) => x.ok).map((x) => x.name) });
@@ -86,7 +86,7 @@ export class Intel {
       tokens: (r?.creatorTokens ?? []).map((x) => ({ mint: x.mint, marketCap: x.marketCap, createdAt: Date.parse(x.createdAt) || null })), rugHistoryReported: r ? (r.risks ?? []).some((x) => /creator history of rugged/i.test(x.name)) : cached?.rugHistoryReported ?? null,
       balancePct: r && r.creatorBalance !== null && supply ? r.creatorBalance / supply * 100 : null, soldObserved: this.creatorDump(m.mint) ? true : null, fundingSource: cached?.fundingSource ?? null, insiderPct: holders.length ? holders.filter((h) => h.insider).reduce((x, h) => x + h.pct, 0) : null,
     });
-    t.creator = p;
+    t.creator = p; this.agents.did('creator');
     await this.db.query('insert into creators (wallet, ts, score, profile) values ($1,$2,$3,$4::jsonb) on conflict (wallet) do update set ts = excluded.ts, score = excluded.score, profile = excluded.profile', [p.wallet, p.ts, p.score, JSON.stringify(p)]);
     if (!cached) this.agents.report('creator', { state: 'Analyzing', task: `Profile creator of ${m.symbol}`, mint: m.mint, to: 'security', confidence: p.score === null ? 0 : 1 - p.missing.length / 6, conclusion: `${p.score === null ? 'No score' : `${p.score}/100`}: ${p.evidence.join('; ') || 'no history found'}`, refs: ['rugcheck', ...(a ? ['jupiter'] : [])] });
   }
@@ -189,7 +189,7 @@ export class Intel {
       await this.db.query(`insert into smart_signals (tx, wallet, mint, observed_at, seen_at, latency_ms, wallet_price_usd, our_price_usd, est_impact_pct, executable, security_verdict, last_price_usd, max_price_usd, updated_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$8,$8,$5) on conflict do nothing`,
         [b.tx, r.address, m.mint, b.ts, now, now - b.ts, b.priceUsd, f?.priceUsd ?? null, impact, t.exit?.sellRouteAvailable ?? null, t.security?.verdict ?? null]);
     }
-    this.agents.report('smart_money', { state: 'Analyzing', task: `Trades of ${m.symbol}`, mint: m.mint, to: independent.length ? 'alpha' : null, confidence: multi.length ? 0.6 : 0.3, conclusion: `${active.length} wallets read, ${multi.length} with history on 3+ tokens, ${independent.length} proven and independent buyer(s)`, refs: ['geckoterminal'] });
+    this.agents.did('smart_money', active.length); this.agents.report('smart_money', { state: 'Analyzing', task: `Trades of ${m.symbol}`, mint: m.mint, to: independent.length ? 'alpha' : null, confidence: multi.length ? 0.6 : 0.3, conclusion: `${active.length} wallets read, ${multi.length} with history on 3+ tokens, ${independent.length} proven and independent buyer(s)`, refs: ['geckoterminal'] });
   }
 
   private async scoreWallet(w: string, creator: string | null) {
@@ -204,6 +204,6 @@ export class Intel {
   }
   async updateSignals() {
     const rows = await this.db.query('select id, mint from smart_signals where seen_at > $1', [Date.now() - 86_400_000]);
-    for (const r of rows) { const f = this.u.get(r.mint)?.frames.at(-1); const p = f && isPriceUsable(f.liquidityUsd) ? f.priceUsd : null; if (p) await this.db.query('update smart_signals set last_price_usd = $2, max_price_usd = greatest(coalesce(max_price_usd,0), $2), updated_at = $3 where id = $1', [r.id, p, Date.now()]); }
+    for (const r of rows) { const f = this.u.get(r.mint)?.frames.at(-1); const p = f && isPriceUsable(f.liquidityUsd) ? f.priceUsd : null; if (p) this.agents.did('smart_money'); if (p) await this.db.query('update smart_signals set last_price_usd = $2, max_price_usd = greatest(coalesce(max_price_usd,0), $2), updated_at = $3 where id = $1', [r.id, p, Date.now()]); }
   }
 }

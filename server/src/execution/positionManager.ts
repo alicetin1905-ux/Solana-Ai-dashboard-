@@ -99,7 +99,7 @@ export class PositionManager {
   private modelled(mint: string, c: Curve, raw: bigint): Quote { const out = BigInt(Math.floor(curveOut(c, Number(raw)))); return { inputMint: mint, outputMint: SOL_MINT, inRaw: raw, outRaw: out, minOutRaw: out, impact: 1 - 1 / (1 + c.b * Number(raw)), route: [{ pool: 'modelled from the latest real quote', dex: 'model' }], at: Date.now(), indicative: true }; }
 
   private async managePosition(p: Pos, q: { curve: Curve | null; noRoute: boolean }, t: TokenState | null, reserveDrop: number | null) {
-    const s = this.settings(); const now = Date.now(); const h = t?.frames ?? []; const f = h.at(-1) ?? null; const main = p.accountId === MAIN;
+    const s = this.settings(); const now = Date.now(); const h = t?.frames ?? []; const f = h.at(-1) ?? null; const main = p.accountId === MAIN; this.agents.did(p.state === 'RUNNER_ACTIVE' ? 'runner' : 'recovery');
     const net = (raw: bigint) => bpsCut(BigInt(Math.floor(curveOut(q.curve!, Number(raw)))), s.extraSlippageBps) - txFee(s);
     const full = q.noRoute || !q.curve ? null : net(p.held);
     const liqDrop = withdrawnPct(h, p.openedAt - 120_000);

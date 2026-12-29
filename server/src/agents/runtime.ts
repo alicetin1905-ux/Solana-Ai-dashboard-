@@ -24,6 +24,8 @@ type Report = { state: AgentState; task: string } & Partial<Pick<AgentEvent, 'co
 export class AgentRuntime {
   private readonly status = new Map<AgentId, AgentStatus>();
   private dirty = false;
+  /** Items really processed per agent since start: tokens scored, gates evaluated, positions checked. */
+  readonly work: Partial<Record<AgentId, number>> = {};
   private timer: NodeJS.Timeout;
   constructor(private readonly db: Db) {
     for (const [id, name, role, authority] of ROSTER) this.status.set(id, { id, name, role, authority, state: 'Idle', task: 'Waiting for work', lastOutput: null, lastAt: null, confidence: null, engine: 'rules', events: 0, vetoes: 0, errors: 0 });
@@ -40,6 +42,8 @@ export class AgentRuntime {
       const s = this.status.get(r.agent); if (s) { s.lastOutput = r.conclusion; s.lastAt = r.ts; s.confidence = r.confidence; }
     }
   }
+
+  did(agent: AgentId, n = 1) { if (n > 0) this.work[agent] = (this.work[agent] ?? 0) + n; }
 
   /** State change without a conclusion: shown live, not stored. */
   state(agent: AgentId, state: AgentState, task: string) {

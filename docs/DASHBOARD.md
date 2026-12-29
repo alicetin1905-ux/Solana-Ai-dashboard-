@@ -4,7 +4,7 @@
 
 | Page | What it answers |
 |---|---|
-| Overview | What is every part of the lab doing right now, and what is moving between them? See [Overview board](#overview-board) |
+| Overview | What is every part of the lab doing right now, and what is moving between them? See [Overview in 3D](#overview-in-3d) and [Overview tiles](#overview-tiles) |
 | Live radar | Which tokens are tracked? Search, filter by category, sort by any column, choose columns |
 | Token (click a row) | Price chart, every security check, sale simulator for 0.1 to 5 SOL and the full position, strategy conditions, creator, wallet links, decisions |
 | Trading arena | Where is each position in its lifecycle? Why was the last trade approved or refused? |
@@ -37,7 +37,31 @@ The Solana logo is a trademark of its owner. This project is independent and not
 
 Layout, columns, density and motion preferences are kept in your browser. The dashboard also follows the system's reduced-motion setting.
 
-## Overview board
+## Overview in 3D
+
+The market agent sits in the middle, with the eleven agents around it, each with its own figure. **Tiles** at the top right switches to the flat view; the choice is saved in the browser. Click an agent for its role, state and messages.
+
+The market agent stands for the market data all agents share. It is not a twelfth decision maker. Its colour follows the market regime: green risk-on, blue mixed, red risk-off. Every point around it is a tracked token: green is up more than 1 % in five minutes, red is down more than 1 %, blue is flat, grey has no reading. A larger point closer to the core has a higher activity score.
+
+| Agent | Figure | One particle is |
+|---|---|---|
+| Discovery | Radar | A token seen at a source, new or known |
+| Alpha research | Neural network | A token scored |
+| Creator checks | DNA | A creator profiled |
+| Smart money | Diamond with coins | A wallet read, or a buy signal updated |
+| Security | Shield | A security review |
+| Risk manager | Scales, swinging out on a veto | A set of risk gates evaluated |
+| Entry | Crosshair | An eligible token checked for a trigger |
+| Capital recovery | Coin in returning arrows | A position checked |
+| Runner | Rocket | A runner checked |
+| Learning | Atom | A rejected token followed up |
+| Reporting | Turning pages | An equity point stored |
+
+The figures turn all the time; that is decoration. Particles are not: the server counts what each agent processed (`work` in `/api/status`), and only an increase sends particles, first the input, then the result. The status arrives every two seconds and its particles are spread over the next two; at most 18 are drawn per line per update. Green diamonds are the data sources, coloured by health. An electric discharge is a message from one agent to another, passing through the market agent. Checks for tournament accounts count too.
+
+With reduced motion the scene stands still and lines light up instead. On a slow computer the view lowers its resolution, then drops the glow. Without WebGL the tiles are shown.
+
+## Overview tiles
 
 Twelve tiles show the whole lab on one screen, joined by the path data takes: sources, radar, candidates, security, risk, positions, portfolio, results. Click a tile to open its page. **Layout** hides or reorders tiles; the choice is saved in the browser. Tiles show as many rows as fit; phones show the headline numbers only.
 
