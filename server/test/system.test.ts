@@ -19,7 +19,7 @@ import { Universe } from '../src/engines/universe.ts';
 import { PaperEngine } from '../src/execution/paperEngine.ts';
 import type { PositionManager } from '../src/execution/positionManager.ts';
 import { findPatterns, Learning } from '../src/learning/learning.ts';
-import { classifyOutcome, isPriceUsable } from '../src/learning/missed.ts';
+import { classifyOutcome, filterEffectiveness, isPriceUsable } from '../src/learning/missed.ts';
 import { addToken, MINT, settings, testDb } from './helpers.ts';
 
 let db: Db; let store: SettingsStore; let learning: Learning; let app: FastifyInstance; let agents: AgentRuntime; let deps: ApiDeps;
@@ -75,3 +75,23 @@ describe('data directory lock', () => {
 });
 
 it('ignores the displayed price of an emptied pool', () => { expect(isPriceUsable(0)).toBe(false); expect(isPriceUsable(20_000)).toBe(true); expect(isPriceUsable(null)).toBe(true); });
+
+describe('learning from every account', () => {
+  const add = async (account: string, mint: string, strategy: string, pnl: number, o: { liq?: number; verdict?: string } = {}) => {
+    await db.query(`insert into tokens (mint, symbol, name, first_seen_at, updated_at) values ($1,'X','X',0,0) on conflict do nothing`, [mint]);
+    await db.query(`insert into accounts (id, name, kind, config, initial_lamports, cash_lamports, peak_equity_lamports, created_at) values ($1,$1,'tournament','{}',1,1,1,1) on conflict do nothing`, [account]);
+    await db.query(`insert into positions (account_id, mint, symbol, strategy, state, recovery_policy, runner_profile, decimals, opened_at, closed_at, updated_at, size_lamports, cost_lamports, realized_lamports, entry, exit_reason) values ($1,$2,'X',$3,'CLOSED','balanced','balanced',6,1,2,2,1e9,1e9,$4,$5::jsonb,'Stop loss: x')`,
+      [account, mint, strategy, pnl * 1e9, JSON.stringify({ ageMs: 3_600_000, frame: { liquidityUsd: o.liq ?? 80_000, vol5m: 50_000 }, security: { verdict: o.verdict ?? 'PASS', score: 90 } })]);
+  };
+  it('counts a coin once, prefers the main account and skips what today would be refused', async () => {
+    await add('t-a', 'm1', 'hybrid', -0.4); await add('main', 'm1', 'hybrid', -0.3); await add('t-b', 'm1', 'first_pullback', -0.2); await add('t-a', 'm2', 'hybrid', 0.5); await add('t-a', 'm3', 'hybrid', 1, { liq: 100 }); await add('t-a', 'm4', 'hybrid', 1, { verdict: 'UNKNOWN' });
+    const x = await learning.comparableTrades(); expect(x.total).toBe(6); expect(x.coins.map((t) => t.pnl).sort()).toEqual([-0.3, 0.5]); expect(x.byStrategy).toHaveLength(3); await learning.run(); expect(agents.list().find((a) => a.id === 'learning')!.lastOutput).toMatch(/6 finished trade\(s\) in all accounts, 2 coin/);
+  });
+  it('writes the daily reports a day after the first start, however often it restarted', async () => {
+    await db.query('delete from reports'); await db.query('update accounts set created_at = 1000000'); const day = 86_400_000; expect(await learning.dailyReports(1_000_000 + day - 1)).toBe(false); expect(await learning.dailyReports(1_000_000 + day)).toBe(true); expect((await db.query('select count(*)::int n from reports'))[0]!.n).toBe(4); expect(await learning.dailyReports(Date.now())).toBe(false);
+  });
+  it('leaves impossible peaks out of the filter results', async () => {
+    const rej = (mint: string, max: number) => db.query(`insert into rejections (mint, strategy, ts, stage, reason, reason_code, market, price_usd, max_price_usd) values ($1,'x',1,'market','r','PEAKTEST','{}',1,$2)`, [mint, max]); await rej('p1', 3); await rej('p2', 166_559); const f = (await filterEffectiveness(db)).find((r) => r.reason_code === 'PEAKTEST')!; expect(f).toMatchObject({ total: 2, best_peak: 3, median_peak: 3 });
+    expect(classifyOutcome({ price: 1, max: 166_559, last: 1, liquidity: 50_000, liquidityAtRejection: 50_000 })).toBe('NO_DATA');
+  });
+});

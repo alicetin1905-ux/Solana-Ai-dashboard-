@@ -18,6 +18,8 @@ import { decideRunner, hardExit, type HardExitInput, RUNNER_PROFILES } from './r
 
 export type QuoteFn = (input: string, output: string, raw: bigint, bps: number, priority: number) => Promise<Quote | null>;
 export const MAIN = 'main';
+/** Exits that mean the token collapsed, however the exit was labelled. The same pattern is in migration 002. */
+export const COLLAPSE = /liquidity collapsed|as rugged|no sell route for \d+ minutes|exit value is (9\d|100)(\.\d+)?% below/i;
 
 export function supportLevel(h: Frame[], now: number, minutes: number): number | null {
   const xs = h.filter((f) => f.ts >= now - minutes * 60_000 && f.ts <= now - 60_000 && f.priceUsd !== null).map((f) => f.priceUsd!);
@@ -35,8 +37,10 @@ export function markIntervals(rpm: number, main: number, others: number): { main
 
 /** Marks, protects, recovers and trails every open position, in all accounts. */
 export class PositionManager {
-  private readonly quotes = new Map<string, { at: number; spot: number | null; curve: Curve | null; noRoute: boolean }>();
-  private readonly reserves = new Map<string, { peak: number; last: number; at: number }>();
+  private readonly quotes = new Map<string, { at: number; spot: number | null; /** pool price read from the chain */ chain?: number | null; curve: Curve | null; noRoute: boolean }>();
+  private readonly reserves = new Map<string, { peak: number; last: number; at: number; price: number | null; savedAt: number }>();
+  /** After a failed sale: when to try again. A newer sell quote overrules the wait. */
+  private readonly retry = new Map<number, { failedAt: number; at: number; saidAt: number }>();
   private vaultsAt = 0;
   /** One real post-decision quote per token and round, shared by the tournament accounts selling in that round. */
   private readonly exitQuotes = new Map<string, { round: number; curve: Curve | null }>();
@@ -60,16 +64,16 @@ export class PositionManager {
 
   /** Reads pool vaults straight from the chain. This sees a liquidity pull before any indexer does. */
   private async pollReserves(mints: string[]) {
-    if (Date.now() - this.vaultsAt < 10_000) return; this.vaultsAt = Date.now();
+    if (Date.now() - this.vaultsAt < 4000) return; this.vaultsAt = Date.now();
     const pools = mints.map((m) => this.u.get(m)?.meta.poolAddress).filter((x): x is string => !!x);
     const rows = await this.db.query('select address, mint, base_vault, quote_vault, dex from pools where address = any($1::text[]) and quote_vault is not null', [pools]); if (!rows.length) return;
     const vals = await this.io.tokenAmounts(rows.slice(0, 50).flatMap((r) => [r.base_vault, r.quote_vault])); const now = Date.now();
     for (const [i, r] of rows.slice(0, 50).entries()) {
       const q = vals[i * 2 + 1]; if (q === null || q === undefined) continue; // bonding-curve reserves are not token accounts
       // sqrt(base * quote) stays constant while people trade and only falls when liquidity is taken out.
-      const b = vals[i * 2]; const last = b ? Math.sqrt(Number(q)) * Math.sqrt(Number(b)) : Number(q); const e = this.reserves.get(r.mint) ?? { peak: last, last, at: now }; const drop = e.last > 0 ? (1 - last / e.last) * 100 : 0; e.last = last; e.peak = Math.max(e.peak, last); e.at = now; this.reserves.set(r.mint, e);
-      await this.db.query('insert into pool_reserves (pool, ts, base_raw, quote_raw) values ($1,$2,$3,$4) on conflict do nothing', [r.address, now, vals[i * 2]?.toString() ?? null, q.toString()]);
-      if (drop > 20) this.events.emit('critical', 'LIQUIDITY_WITHDRAWAL', `${this.u.get(r.mint)?.meta.symbol}: ${fmt(drop)}% of pool liquidity left within seconds (read on-chain)`, r.mint, { pool: r.address });
+      const b = vals[i * 2]; const last = b ? Math.sqrt(Number(q)) * Math.sqrt(Number(b)) : Number(q); const e = this.reserves.get(r.mint) ?? { peak: last, last, at: now, price: null, savedAt: 0 }; const drop = e.last > 0 ? (1 - last / e.last) * 100 : 0; e.last = last; e.peak = Math.max(e.peak, last); e.at = now; e.price = b ? Number(q) / Number(b) : null; this.reserves.set(r.mint, e);
+      if (now - e.savedAt >= 10_000 || drop > 1) { e.savedAt = now; await this.db.query('insert into pool_reserves (pool, ts, base_raw, quote_raw) values ($1,$2,$3,$4) on conflict do nothing', [r.address, now, vals[i * 2]?.toString() ?? null, q.toString()]); }
+      if (drop > 20) this.events.emit('critical', 'LIQUIDITY_WITHDRAWAL', `${this.u.get(r.mint)?.meta.symbol}: ${fmt(drop)}% of the pool's liquidity was taken out within seconds (read on-chain)`, r.mint, { pool: r.address });
     }
   }
 
@@ -77,11 +81,13 @@ export class PositionManager {
     const now = Date.now(); const s = this.settings(); const t = this.u.get(mint); const f = t?.frames.at(-1) ?? null; const spot = f?.priceSol ?? null;
     let q = this.quotes.get(mint) ?? null; const res = this.reserves.get(mint); const reserveDrop = res && res.peak > 0 ? (1 - res.last / res.peak) * 100 : null;
     const moved = q?.spot && spot ? Math.abs(spot / q.spot - 1) > 0.04 : false;
-    if (!q || now - q.at > interval || (now - q.at > 6000 && (moved || q.noRoute)) || ((reserveDrop ?? 0) > 8 && res!.at > q.at)) {
+    // The chain shows a falling price before any indexer does. The value itself still comes from a real sell quote.
+    const falling = q?.chain && res?.price && res.at > q.at ? 1 - res.price / q.chain > 0.04 : false;
+    if (!q || now - q.at > interval || (falling && now - q.at > 3000) || (now - q.at > 6000 && (moved || q.noRoute)) || ((reserveDrop ?? 0) > 8 && res!.at > q.at)) {
       const size = ps.reduce((a, p) => (p.held > a ? p.held : a), 0n);
       try {
         const r = await this.io.quote(mint, SOL_MINT, size, s.slippageToleranceBps, PRIORITY.mark);
-        q = { at: Date.now(), spot, noRoute: r === null, curve: r ? fitCurve([{ inRaw: Number(size), out: Number(r.outRaw), impact: r.impact }]) : null }; this.quotes.set(mint, q);
+        q = { at: Date.now(), spot, chain: res?.price ?? null, noRoute: r === null, curve: r ? fitCurve([{ inRaw: Number(size), out: Number(r.outRaw), impact: r.impact }]) : null }; this.quotes.set(mint, q);
       } catch (e) {
         this.events.emit('warn', 'MARK_FAILED', `Could not price ${ps[0]!.symbol}: ${errMsg(e)}`, mint);
         if (!q || now - q.at > 180_000) return; // keep the last mark; do not invent one
@@ -100,7 +106,7 @@ export class PositionManager {
     const c = this.exitQuotes.get(mint); if (c?.round === this.round) return c.curve;
     await (this.io.sleep ?? sleep)(s.latencyMs); const r = await this.io.quote(mint, SOL_MINT, size, s.slippageToleranceBps, PRIORITY.exit);
     const curve = r ? fitCurve([{ inRaw: Number(size), out: Number(r.outRaw), impact: r.impact }]) : null; this.exitQuotes.set(mint, { round: this.round, curve });
-    this.quotes.set(mint, { at: Date.now(), spot: this.u.get(mint)?.frames.at(-1)?.priceSol ?? null, noRoute: r === null, curve }); // a retry must start from what the pool pays now
+    this.quotes.set(mint, { at: Date.now(), spot: this.u.get(mint)?.frames.at(-1)?.priceSol ?? null, chain: this.reserves.get(mint)?.price ?? null, noRoute: r === null, curve }); // a retry must start from what the pool pays now
     return curve;
   }
 
@@ -147,16 +153,23 @@ export class PositionManager {
   }
 
   private async sell(p: Pos, curve: Curve | null, raw: bigint, purpose: SellPurpose, reason: string, rug: boolean, urgent = false) {
+    const wait = this.retry.get(p.id); if (wait && Date.now() < wait.at && !(curve && (this.quotes.get(p.mint)?.at ?? 0) > wait.failedAt)) return;
     const s = this.settings(); const main = p.accountId === MAIN; const i = await this.engine.beginSell(p.id, raw, purpose, reason); if (!i) return;
     const ask = async (after = false): Promise<Quote | null> => { try { if (main) return await this.io.quote(p.mint, SOL_MINT, i.raw, s.slippageToleranceBps, PRIORITY.exit); const c = after ? await this.postDecisionCurve(p.mint, i.raw, s) : curve; return c ? this.modelled(p.mint, c, i.raw) : null; } catch (e) { log.warn({ err: errMsg(e) }, 'sell quote failed'); return null; } };
     const decision = await ask(); if (main && decision) await (this.io.sleep ?? sleep)(s.latencyMs); const exec = decision ? await ask(true) : null;
     const r = await this.engine.settleSell(i, decision, exec, reason, rug, urgent);
-    if (!r.ok) { if (main) { this.events.emit('warn', 'SELL_FAILED', `${p.symbol}: ${purpose} failed (${r.failure})`, p.mint, { position: p.id }); this.agents.report(purpose === 'recovery' ? 'recovery' : 'runner', { state: 'Error', task: `${purpose} ${p.symbol}`, mint: p.mint, conclusion: `Sale failed: ${r.failure}`, refs: [`position:${p.id}`] }); } return; }
+    if (!r.ok) {
+      // Without a buyer, asking every 1.5 s only burns the quote budget that other exits need.
+      const now = Date.now(); const quiet = now - (wait?.saidAt ?? 0) < 60_000; this.retry.set(p.id, { failedAt: now, at: now + (r.failure === 'NO_ROUTE' ? 10_000 : 1500), saidAt: quiet ? wait!.saidAt : now });
+      if (main && !quiet) { this.events.emit('warn', 'SELL_FAILED', `${p.symbol}: ${purpose} failed (${r.failure})`, p.mint, { position: p.id }); this.agents.report(purpose === 'recovery' ? 'recovery' : 'runner', { state: 'Error', task: `${purpose} ${p.symbol}`, mint: p.mint, conclusion: `Sale failed: ${r.failure}`, refs: [`position:${p.id}`] }); }
+      return;
+    }
+    this.retry.delete(p.id);
     if (main) this.agents.report(purpose === 'recovery' ? 'recovery' : 'runner', { state: 'Monitoring position', task: `${purpose} ${p.symbol}`, mint: p.mint, decision: purpose.toUpperCase(), confidence: 1, conclusion: `Received ${toSol(r.net).toFixed(4)} SOL net. ${reason}`, refs: [`position:${p.id}`, `order:${i.orderId}`] });
     if (r.state === 'RUNNER_ACTIVE' && purpose === 'recovery' && main) this.events.emit('info', 'CAPITAL_RECOVERED', `${p.symbol}: original capital recovered, runner active`, p.mint, { position: p.id }, 0);
     if (r.state === 'CLOSED' || r.state === 'RUG_EXIT') this.closed(p, reason, rug ? 'critical' : 'info', main);
   }
-  private closed(p: Pos, reason: string, level: 'info' | 'critical', main: boolean) { if (main) void this.engine.get(p.id).then((x) => { this.events.emit(level, 'TRADE_CLOSED', `${p.symbol} closed with ${x ? toSol(x.realized).toFixed(4) : '?'} SOL realized: ${reason}`, p.mint, { position: p.id }, 0); }); }
+  private closed(p: Pos, reason: string, level: 'info' | 'critical', main: boolean) { this.retry.delete(p.id); if (COLLAPSE.test(reason)) void this.intel.rememberRug(p.mint, p.creator, reason).catch((e: unknown) => { log.warn({ err: errMsg(e) }, 'rug memory failed'); }); if (main) void this.engine.get(p.id).then((x) => { this.events.emit(level, 'TRADE_CLOSED', `${p.symbol} closed with ${x ? toSol(x.realized).toFixed(4) : '?'} SOL realized: ${reason}`, p.mint, { position: p.id }, 0); }); }
 
   /** Manual exit from the dashboard: same path, same realism. */
   async closeManually(id: number): Promise<boolean> { const p = await this.engine.get(id); if (!p || p.accountId !== MAIN) return false; await this.sell(p, this.quotes.get(p.mint)?.curve ?? null, p.held, 'exit', 'Closed manually by the user', false); return true; }

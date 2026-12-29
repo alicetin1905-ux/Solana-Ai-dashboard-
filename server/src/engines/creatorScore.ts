@@ -33,5 +33,6 @@ export function scoreCreator(i: CreatorInput): CreatorProfile {
   return {
     wallet: i.wallet, ts: i.now, launches: i.launches, migrations: i.migrations, knownTokens: i.tokens.slice(0, 50), rugHistoryReported: i.rugHistoryReported,
     survivalRate, balancePct: i.balancePct, sold: i.soldObserved, fundingSource: i.fundingSource, score: informative ? Math.round(clamp(score, 0, 100)) : null, evidence, missing,
+    limited: survivalRate === null && (i.launches === null || i.launches <= 2) && score >= 70,
   };
 }

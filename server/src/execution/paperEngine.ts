@@ -11,7 +11,8 @@ const LIVE = `state not in ('CLOSED','RUG_EXIT','TRADE_FAILED')`;
 const RECOVERY_TOLERANCE_BPS = 50n;
 export const isRecovered = (recovered: bigint, cost: bigint) => recovered >= cost - (cost * RECOVERY_TOLERANCE_BPS) / 10_000n;
 
-export interface AccountRow { id: string; name: string; kind: 'main' | 'tournament' | 'archived'; config: { strategy?: StrategyId; recovery?: RecoveryPolicyId; runner?: RunnerProfileId; description?: string }; cash: bigint; initial: bigint }
+import { lossPauseUntil, type TrialRules } from '../engines/risk.ts';
+export interface AccountRow { id: string; name: string; kind: 'main' | 'tournament' | 'archived'; config: { strategy?: StrategyId; recovery?: RecoveryPolicyId; runner?: RunnerProfileId; description?: string; rules?: TrialRules }; cash: bigint; initial: bigint }
 export interface Pos {
   id: number; accountId: string; mint: string; symbol: string; pool: string | null; dex: string | null; creator: string | null; strategy: StrategyId; state: PositionState;
   recoveryPolicy: RecoveryPolicyId; runnerProfile: RunnerProfileId; decimals: number; openedAt: number; closedAt: number | null; size: bigint; cost: bigint; initialRaw: bigint; held: bigint;
@@ -242,7 +243,8 @@ export class PaperEngine {
       count(*) filter (where ${LIVE} and creator is not null and creator = $3)::int same_creator, max(closed_at) filter (where mint = $2) last_closed from positions where account_id = $1`, [accountId, mint, creator]))[0]!;
     // Loss limit uses settled sales and fees from the last 24 h, whichever position they belong to.
     const r = (await this.db.query(`select coalesce(sum((data->>'realized')::numeric),0)::text r from position_events e join positions p on p.id = e.position_id where p.account_id = $1 and e.ts > $2 and jsonb_typeof(e.data) = 'object'`, [accountId, now - 86_400_000]))[0]!;
-    return { availableSol: p.availableSol, equitySol: p.equitySol, atRiskSol: toSol(x.risk), openPositions: x.open as number, realized24hSol: toSol(r.r), drawdownPct: p.drawdownPct, sameCreatorOpen: x.same_creator as number, alreadyHolding: x.held > 0, lastClosedAt: x.last_closed as number | null };
+    const last = await this.db.query(`select closed_at, (exit_reason like 'Stop loss%' or state = 'RUG_EXIT') loss from positions where account_id = $1 and state in ('CLOSED','RUG_EXIT') order by closed_at desc limit 2`, [accountId]);
+    return { availableSol: p.availableSol, equitySol: p.equitySol, atRiskSol: toSol(x.risk), openPositions: x.open as number, realized24hSol: toSol(r.r), drawdownPct: p.drawdownPct, sameCreatorOpen: x.same_creator as number, alreadyHolding: x.held > 0, lastClosedAt: x.last_closed as number | null, lossPauseUntil: lossPauseUntil(last as { closed_at: number; loss: boolean }[]) };
   }
 
   /** Archives the account with its full history and opens a fresh one. Never deletes anything. */

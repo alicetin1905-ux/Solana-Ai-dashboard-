@@ -74,7 +74,7 @@ export class Pipeline {
       const accounts = (await this.engine.accounts()).filter((a) => a.kind === 'main' || (a.kind === 'tournament' && s.tournamentEnabled)); const plans: { a: AccountRow; sig: StrategySignal; gates: Gate[] }[] = [];
       for (const a of accounts) {
         const sig = a.kind === 'main' ? trig[0]! : t.signals.find((x) => x.strategy === a.config.strategy && x.triggered); if (!sig) continue;
-        const risk = evaluateRisk({ now: Date.now(), settings: s, strategy: sig.strategy, signal: sig, security: t.security, exit: t.exit, frame: t.frames.at(-1) ?? null, ageMs: this.u.ageMs(t), sizeSol: s.entrySizeSol, account: await this.engine.riskState(a.id, m.mint, m.creator), system: { degradedCritical: this.blockers(), killSwitch: s.killSwitch } });
+        const risk = evaluateRisk({ rules: a.config.rules, alpha: t.alpha?.score ?? null, now: Date.now(), settings: s, strategy: sig.strategy, signal: sig, security: t.security, exit: t.exit, frame: t.frames.at(-1) ?? null, ageMs: this.u.ageMs(t), sizeSol: s.entrySizeSol, account: await this.engine.riskState(a.id, m.mint, m.creator), system: { degradedCritical: this.blockers(), killSwitch: s.killSwitch } });
         this.agents.did('risk'); if (a.kind === 'main') await this.logDecision(t, sig, risk.approved, risk.gates);
         if (risk.approved) plans.push({ a, sig, gates: risk.gates });
       }
@@ -101,7 +101,7 @@ export class Pipeline {
 
   private snapshot(t: TokenState, sig: StrategySignal) {
     return { frame: t.frames.at(-1), ageMs: this.u.ageMs(t), lifecycle: t.lifecycle, signal: sig, allSignals: t.signals.map((x) => ({ strategy: x.strategy, score: x.score, triggered: x.triggered })), alpha: t.alpha, security: t.security && { verdict: t.security.verdict, score: t.security.score, ts: t.security.ts, confidence: t.security.confidence },
-      creatorScore: t.creator?.score ?? null, smart: t.smart, exit: t.exit && { score: t.exit.score, roundTripLossPct: t.exit.roundTripLossPct, ts: t.exit.ts }, pool: t.meta.poolAddress, dex: t.meta.dex, dataSources: [t.frames.at(-1)?.source, 'rugcheck', 'solana-rpc', 'jupiter'] };
+      creatorScore: t.creator?.limited ? null : t.creator?.score ?? null, smart: t.smart, exit: t.exit && { score: t.exit.score, roundTripLossPct: t.exit.roundTripLossPct, ts: t.exit.ts }, pool: t.meta.poolAddress, dex: t.meta.dex, dataSources: [t.frames.at(-1)?.source, 'rugcheck', 'solana-rpc', 'jupiter'] };
   }
 
   private async enter(t: TokenState, plans: { a: AccountRow; sig: StrategySignal; gates: Gate[] }[]) {

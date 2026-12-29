@@ -1,4 +1,4 @@
-import type { Frame, PositionDto, RecoveryPolicyId, RunnerProfileId, SecurityReport, StrategyId } from '../../../shared/types.ts';
+import type { Frame, PositionDto, RunnerProfileId, SecurityReport, StrategyId } from '../../../shared/types.ts';
 import type { Settings } from '../config/settings.ts';
 import { clamp, LAMPORTS, mean, median } from '../core/util.ts';
 import { type Curve, curveIn, curveOut, exitScore, LADDER_SIZES } from '../engines/exitModel.ts';
@@ -10,7 +10,7 @@ import { evaluateAll, strategyEnabled } from '../strategies/index.ts';
 
 export interface Series { mint: string; symbol: string; dex: string | null; creator: string | null; createdAt: number | null; poolCreatedAt: number | null; frames: Frame[]; security: SecurityReport[] }
 export interface BacktestConfig {
-  settings: Settings; strategy: StrategyId | 'all'; recovery: RecoveryPolicyId; runner: RunnerProfileId; solUsd: number;
+  settings: Settings; strategy: StrategyId | 'all'; recovery: Settings['recoveryPolicy']; runner: RunnerProfileId; solUsd: number;
   /** recorded: every gate uses reports as they were known then. price_only: candles without security or liquidity history. */
   mode: 'recorded' | 'price_only';
   /** Constant assumed pool depth for price_only mode. Shown with the results. */

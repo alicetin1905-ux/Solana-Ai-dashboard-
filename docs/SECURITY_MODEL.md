@@ -19,9 +19,13 @@ Each check carries its evidence type: **verified** (read on-chain), **reported**
 - **Critical failures:** active mint or freeze authority; unknown token program; permanent delegate, active transfer hook, pausable, frozen-by-default or non-transferable extensions; transfer fee of 10 % or more; known rug; one wallet above 40 % or the top ten above 70 %; liquidity under $3,000; 45 % of liquidity withdrawn within 30 minutes; **under 50 % of liquidity locked on a token under 7 days old**; no sell route; 35 % round-trip loss; many buys and no sells.
 - **Lower the score:** mutable metadata, missing links, moderate concentration, creator allocation, insider clusters, unlocked liquidity on older tokens, concentrated positions, thin support for the market cap, wash-trading pattern, creator history, launch bundles.
 
+**Earlier collapses are remembered.** When a token this lab watched loses its liquidity, is marked as rugged or becomes unsellable, its creator, reported insiders and wallets supplied by the creator are stored. A new token from the same creator can no longer get PASS; linked wallets lower the score. A match is a warning, not proof of intent. Ordinary large holders are not stored, because bots hold a bit of everything.
+
+A creator with one or two launches and no older ones to judge is shown as *Little known* instead of with a score.
+
 Pool accounts, bonding curves and lockers are excluded from holder concentration. A normal price fall also lowers a pool's dollar value, so that part is removed before a withdrawal is reported.
 
-While a position is open, the pool's vaults are read from the chain about every ten seconds and the full review repeats about every four minutes. A withdrawal, a REJECT, a missing sell route or a large creator sale forces an exit. **This cannot beat a withdrawal that happens in a single transaction.** The position is then lost.
+While a position is open, the pool's vaults are read from the chain about every four seconds, a price fall there triggers a new sell quote, and the full review repeats about every four minutes. A withdrawal, a REJECT, a missing sell route or a large creator sale forces an exit. **This cannot beat a withdrawal that happens in a single transaction.** The position is then lost.
 
 ## Agents have limited authority
 

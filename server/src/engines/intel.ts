@@ -1,5 +1,5 @@
 import type { CreatorProfile, Exitability, WalletLink } from '../../../shared/types.ts';
-import { gtTrades } from '../adapters/geckoterminal.ts';
+import { gecko, gtTrades } from '../adapters/geckoterminal.ts';
 import { quote } from '../adapters/jupiter.ts';
 import { mintInfo, signatures, solFunder, tokenDelta, type ParsedTx, transaction } from '../adapters/rpc.ts';
 import { rugReport, type RugReport } from '../adapters/rugcheck.ts';
@@ -13,7 +13,8 @@ import type { Db } from '../db/client.ts';
 import { scoreCreator } from './creatorScore.ts';
 import { buildLadder, type Curve, exitScore, fitCurve, LADDER_SIZES } from './exitModel.ts';
 import { growthPct } from './market.ts';
-import { evaluateSecurity, externalHolders, type Fetched } from './security.ts';
+import { RUG_REASON } from '../execution/runner.ts';
+import { evaluateSecurity, externalHolders, type Fetched, type RugMemory } from './security.ts';
 import { isPriceUsable } from '../learning/missed.ts';
 import { classifyWallet, isProven, walletStats } from './walletStats.ts';
 import type { TokenState, Universe } from './universe.ts';
@@ -38,7 +39,8 @@ export class Intel {
       if (rug.data) await this.absorbRug(t, rug.data);
       await this.profileCreator(t, rug.data);
       const links = await this.links(m.mint);
-      const evaluate = () => evaluateSecurity({ mint: m.mint, now: Date.now(), pool: m.poolAddress, frame: t.frames.at(-1) ?? null, history: t.frames, onchain, rug, exit: t.exit, creator: t.creator, links, hasSocials: m.links.length > 0, ageMs: (() => { const born = m.createdAt ?? m.poolCreatedAt; return born === null ? null : Date.now() - born; })() });
+      const memory = await this.rugMemory(m.mint, m.creator, rug.data, links);
+      const evaluate = () => evaluateSecurity({ mint: m.mint, memory, now: Date.now(), pool: m.poolAddress, frame: t.frames.at(-1) ?? null, history: t.frames, onchain, rug, exit: t.exit, creator: t.creator, links, hasSocials: m.links.length > 0, ageMs: (() => { const born = m.createdAt ?? m.poolCreatedAt; return born === null ? null : Date.now() - born; })() });
       let r = evaluate();
       const decided = r.checks.some((c) => c.status === 'fail' && c.severity === 'critical' && c.id !== 'sell_route' && c.id !== 'round_trip');
       if (!decided && m.decimals !== null) {
@@ -47,6 +49,7 @@ export class Intel {
       }
       const prev = t.security; t.security = r; t.deepAt = Date.now(); this.agents.did('security');
       await this.db.query('insert into security_reports (mint, ts, verdict, score, report) values ($1,$2,$3,$4,$5::jsonb)', [m.mint, r.ts, r.verdict, r.score, JSON.stringify(r)]);
+      if (RUG_REASON.test(r.rejectionReason ?? '')) await this.rememberRug(m.mint, m.creator, r.rejectionReason!, rug.data);
       const veto = r.verdict !== 'PASS' && !(r.verdict === 'CAUTION' && s.allowCaution);
       if (prev?.verdict !== r.verdict || veto) this.agents.report('security', { state: veto ? 'Vetoing' : 'Analyzing', task: `Security review of ${m.symbol}`, mint: m.mint, to: 'risk', decision: veto ? 'VETO' : r.verdict, confidence: r.confidence, conclusion: `${r.verdict} (${r.score}/100)${r.rejectionReason ? `: ${r.rejectionReason}` : ''}`, refs: r.sources.filter((x) => x.ok).map((x) => x.name) });
       if (prev && prev.verdict !== 'REJECT' && r.verdict === 'REJECT') this.events.emit(this.u.held.has(m.mint) ? 'critical' : 'warn', 'SECURITY_DOWNGRADE', `${m.symbol} went from ${prev.verdict} to REJECT: ${r.rejectionReason}`, m.mint);
@@ -73,6 +76,21 @@ export class Intel {
     for (const [id, n, type] of clusters.slice(0, 10)) if (m.creator) await this.link({ a: m.creator, b: `cluster:${id}`, mint: m.mint, kind: 'rugcheck_insider_network', classification: 'WEAK_CORRELATION', evidence: `RugCheck groups ${n} wallets through ${type} links; it does not show that the creator controls them`, ts: now });
   }
 
+  /** Stores who was behind a collapsed token. Ordinary large holders are left out: they are often bots that buy everything. */
+  async rememberRug(mint: string, creator: string | null, evidence: string, r: RugReport | null = null) {
+    const people = new Map<string, string>(); for (const h of r ? externalHolders(r) : []) if (h.insider) people.set(h.owner, 'insider');
+    for (const l of await this.links(mint)) if (l.kind === 'creator_distribution') people.set(l.b, 'creator_distribution');
+    if (creator) people.set(creator, 'creator');
+    for (const [wallet, role] of [...people].slice(0, 60)) await this.db.query('insert into rug_wallets (wallet, mint, role, ts, evidence) values ($1,$2,$3,$4,$5) on conflict do nothing', [wallet, mint, role, Date.now(), evidence.slice(0, 300)]);
+  }
+  /** Compares the people behind this token with those behind tokens this lab saw collapse. */
+  async rugMemory(mint: string, creator: string | null, r: RugReport | null, links: WalletLink[]): Promise<RugMemory> {
+    const others = new Set([...(r ? externalHolders(r).filter((h) => h.insider).map((h) => h.owner) : []), ...links.filter((l) => l.kind === 'creator_distribution').map((l) => l.b)]); if (creator) others.delete(creator);
+    const rows = await this.db.query('select wallet, mint, role from rug_wallets where mint <> $1 and wallet = any($2::text[])', [mint, [...others, ...(creator ? [creator] : [])]]);
+    const known = (await this.db.query('select count(distinct mint)::int n from rug_wallets'))[0]!.n as number;
+    return { known, creatorTokens: new Set(rows.filter((x) => x.wallet === creator && x.role === 'creator').map((x) => x.mint)).size, wallets: new Set(rows.filter((x) => x.wallet !== creator || x.role !== 'creator').map((x) => x.wallet)).size };
+  }
+
   /** Creator dumped at least half of a meaningful (>2 %) allocation since we started watching. */
   creatorDump(mint: string): string | null { const c = this.creatorPct.get(mint); return c && c.first > 2 && c.last < c.first * 0.5 ? `Creator sold down from ${fmt(c.first)}% to ${fmt(c.last)}% of supply` : null; }
 
@@ -88,7 +106,7 @@ export class Intel {
     });
     t.creator = p; this.agents.did('creator');
     await this.db.query('insert into creators (wallet, ts, score, profile) values ($1,$2,$3,$4::jsonb) on conflict (wallet) do update set ts = excluded.ts, score = excluded.score, profile = excluded.profile', [p.wallet, p.ts, p.score, JSON.stringify(p)]);
-    if (!cached) this.agents.report('creator', { state: 'Analyzing', task: `Profile creator of ${m.symbol}`, mint: m.mint, to: 'security', confidence: p.score === null ? 0 : 1 - p.missing.length / 6, conclusion: `${p.score === null ? 'No score' : `${p.score}/100`}: ${p.evidence.join('; ') || 'no history found'}`, refs: ['rugcheck', ...(a ? ['jupiter'] : [])] });
+    if (!cached) this.agents.report('creator', { state: 'Analyzing', task: `Profile creator of ${m.symbol}`, mint: m.mint, to: 'security', confidence: p.score === null ? 0 : 1 - p.missing.length / 6, conclusion: `${p.score === null ? 'No score' : p.limited ? 'Little known' : `${p.score}/100`}: ${p.evidence.join('; ') || 'no history found'}`, refs: ['rugcheck', ...(a ? ['jupiter'] : [])] });
   }
 
   /**
@@ -190,6 +208,19 @@ export class Intel {
         [b.tx, r.address, m.mint, b.ts, now, now - b.ts, b.priceUsd, f?.priceUsd ?? null, impact, t.exit?.sellRouteAvailable ?? null, t.security?.verdict ?? null]);
     }
     this.agents.did('smart_money', active.length); this.agents.report('smart_money', { state: 'Analyzing', task: `Trades of ${m.symbol}`, mint: m.mint, to: independent.length ? 'alpha' : null, confidence: multi.length ? 0.6 : 0.3, conclusion: `${active.length} wallets read, ${multi.length} with history on 3+ tokens, ${independent.length} proven and independent buyer(s)`, refs: ['geckoterminal'] });
+  }
+
+  private revisit = false;
+  /**
+   * Reads trades of busy tokens nobody asked about, whatever their security verdict: a record without the losers would flatter every wallet.
+   * Alternates between new tokens and ones read before, because a sale is only useful next to the purchase it belongs to.
+   */
+  async readMoreTrades() {
+    if (gecko.limiter.queued) return; const now = Date.now();
+    const busy = [...this.u.tokens.values()].filter((t) => { const f = t.frames.at(-1); return t.persisted && t.meta.poolAddress && t.lifecycle !== 'PRE_MIGRATION' && (f?.liquidityUsd ?? 0) >= 5000 && (f?.vol5m ?? 0) >= 2000 && now - t.tradesAt > 1_200_000; });
+    this.revisit = !this.revisit; const seen = busy.filter((t) => t.tradesAt > 0); const fresh = busy.filter((t) => t.tradesAt === 0);
+    const pick = (this.revisit && seen.length) || !fresh.length ? seen.sort((a, b) => a.tradesAt - b.tradesAt)[0] : fresh.sort((a, b) => b.frames.at(-1)!.vol5m! - a.frames.at(-1)!.vol5m!)[0];
+    if (pick) await this.ingestTrades(pick).catch((e: unknown) => { log.info({ err: errMsg(e) }, 'trade ingest unavailable'); });
   }
 
   private async scoreWallet(w: string, creator: string | null) {

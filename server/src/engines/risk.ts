@@ -2,10 +2,17 @@ import type { Exitability, Frame, SecurityReport, StrategyId, StrategySignal } f
 import type { Settings } from '../config/settings.ts';
 import { fmt } from '../core/util.ts';
 
+/** Extra entry rules that only tournament accounts can have. They can refuse a trade, never allow one. */
+export interface TrialRules { minAlpha?: number; lossPause?: boolean }
+const HOUR = 3_600_000;
+/** Two stop losses or rugs in a row within an hour stop buying for an hour after the second. Newest trade first. */
+export const lossPauseUntil = (last: { closed_at: number; loss: boolean }[]): number | null => (last.length === 2 && last.every((x) => x.loss) && last[0]!.closed_at - last[1]!.closed_at <= HOUR ? last[0]!.closed_at + HOUR : null);
+
 export interface RiskInput {
+  rules?: TrialRules; alpha?: number | null;
   now: number; settings: Settings; strategy: StrategyId; signal: StrategySignal; security: SecurityReport | null; exit: Exitability | null; frame: Frame | null; ageMs: number | null;
   sizeSol: number;
-  account: { availableSol: number; equitySol: number; atRiskSol: number; openPositions: number; realized24hSol: number; drawdownPct: number; sameCreatorOpen: number; alreadyHolding: boolean; lastClosedAt: number | null };
+  account: { availableSol: number; equitySol: number; atRiskSol: number; openPositions: number; realized24hSol: number; drawdownPct: number; sameCreatorOpen: number; alreadyHolding: boolean; lastClosedAt: number | null; lossPauseUntil?: number | null };
   system: { degradedCritical: string[]; killSwitch: boolean };
 }
 export interface Gate { code: string; label: string; pass: boolean; detail: string; stage: 'system' | 'security' | 'market' | 'portfolio' | 'strategy' }
@@ -39,6 +46,8 @@ export function evaluateRisk(i: RiskInput): { approved: boolean; gates: Gate[] }
 
   add('strategy', 'TRIGGER', 'Strategy trigger confirmed', i.signal.triggered, `${i.signal.score}/100: ${i.signal.summary}`);
 
+  if (i.rules?.minAlpha !== undefined) add('strategy', 'MIN_ALPHA', `Alpha at least ${i.rules.minAlpha}`, (i.alpha ?? -1) >= i.rules.minAlpha, i.alpha == null ? 'none' : `${i.alpha}/100`);
+  if (i.rules?.lossPause) { const until = a.lossPauseUntil ?? 0; add('portfolio', 'LOSS_PAUSE', 'No pause after two quick losses', i.now >= until, i.now >= until ? 'no pause' : `${fmt((until - i.now) / 60_000, 0)} min left`); }
   add('portfolio', 'ALREADY_HELD', 'Not held yet', !a.alreadyHolding, a.alreadyHolding ? 'open position exists' : 'no position');
   const cool = a.lastClosedAt === null ? Infinity : (i.now - a.lastClosedAt) / 60_000;
   add('portfolio', 'COOLDOWN', 'Re-entry cooldown passed', cool >= s.reentryCooldownMin, Number.isFinite(cool) ? `closed ${fmt(cool, 0)} min ago` : 'never traded');

@@ -47,7 +47,7 @@ const bt = new BacktestService(db, settings, () => u.solUsd); await bt.init(); c
 
 for (const n of await engine.reconcile()) events.emit('warn', 'RESTART_RECOVERY', n, null, null, 0);
 await engine.ensureAccount(MAIN, 'Main paper account', 'main', {});
-for (const v of VARIANTS) await engine.ensureAccount(v.id, v.name, 'tournament', { strategy: v.strategy, recovery: v.recovery, runner: v.runner, description: v.description });
+for (const v of VARIANTS) await engine.ensureAccount(v.id, v.name, 'tournament', { strategy: v.strategy, recovery: v.recovery, runner: v.runner, rules: v.rules, description: v.description });
 const heldMints = [...new Set((await engine.live()).map((p) => p.mint))]; u.held = new Set(heldMints);
 log.info({ restored: await u.restore(heldMints), openPositions: heldMints.length }, 'state restored');
 
@@ -69,15 +69,18 @@ let i = 0; for (const [name, s] of Object.entries(u.discovery)) sup.add(`discove
 sup.add('review queue', 1000, () => pipeline.work(), 3000);
 sup.add('positions', 1500, () => pm.tick(), 2500);
 sup.add('smart money', 60_000, () => intel.updateSignals(), 45_000);
+sup.add('wallet history', 180_000, () => intel.readMoreTrades(), 90_000);
 sup.add('missed opportunities', 60_000, async () => { agents.did('learning', await trackRejections(db)); }, 60_000);
 sup.add('evict', 30_000, async () => { u.evict(); }, 30_000);
 sup.add('equity', 60_000, async () => { for (const a of await engine.accounts()) { await engine.recordEquity(a.id); agents.did('reporting'); } }, 10_000);
 sup.add('learning', 3_600_000, () => learning.run(), 300_000);
-sup.add('daily reports', 1_800_000, async () => { const [r] = await db.query(`select max(ts) ts from reports where kind = 'daily'`); if (Date.now() - (r?.ts ?? startedAt) > 86_400_000) for (const k of ['daily', 'strategy', 'security', 'missed'] as const) await learning.report(k); }, 600_000);
+sup.add('daily reports', 1_800_000, async () => { await learning.dailyReports(); }, 600_000);
 sup.add('retention', 3_600_000, async () => {
   const cut = Date.now() - settings().snapshotRetentionDays * 86_400_000;
   // Tokens we traded keep their full history so replays stay complete.
   for (const t of ['snapshots', 'security_reports', 'exit_ladders', 'observed_trades']) await db.query(`delete from ${t} where ts < $1 and mint not in (select mint from positions)`, [cut]);
+  // A wallet seen on one token only says nothing about its skill; keeping those rows would only fill the disk.
+  await db.query(`delete from observed_trades where ts < $1 and mint not in (select mint from positions) and wallet in (select wallet from observed_trades group by wallet having count(distinct mint) = 1)`, [Date.now() - 3 * 86_400_000]);
   await db.query('delete from pool_reserves where ts < $1', [cut]); await db.query(`delete from agent_events where ts < $1 and mint is null`, [cut]);
 }, 120_000);
 sup.add('broadcast', 2000, async () => {

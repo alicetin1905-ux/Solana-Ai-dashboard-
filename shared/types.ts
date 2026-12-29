@@ -104,6 +104,8 @@ export interface CreatorProfile {
   score: number | null;
   evidence: string[];
   missing: string[];
+  /** True when almost nothing is known: the score is then only its starting value, not a good record. */
+  limited?: boolean;
 }
 
 export interface WalletLink {
@@ -165,7 +167,7 @@ export type PositionState =
   | 'ENTRY_PENDING' | 'OPEN_UNRECOVERED' | 'RECOVERY_TRIGGERED' | 'RECOVERY_PARTIAL' | 'CAPITAL_RECOVERED'
   | 'RUNNER_ACTIVE' | 'EXITING' | 'CLOSED' | 'RUG_EXIT' | 'TRADE_FAILED';
 
-export type RecoveryPolicyId = 'conservative' | 'balanced' | 'aggressive' | 'adaptive';
+export type RecoveryPolicyId = 'conservative' | 'balanced' | 'aggressive' | 'adaptive' | 'early';
 export type RunnerProfileId = 'conservative' | 'balanced' | 'aggressive';
 
 export interface PositionDto {

@@ -30,7 +30,7 @@ An open position is worth what a full sale was last quoted to pay, after costs. 
 | Entries | Two real quotes | The same two real quotes |
 | Valuation and exits | Real quotes for the exact quantity | Curve through the latest real quote. An exit needs a new real quote taken after the decision |
 
-This keeps twelve extra accounts within the free quote limit. Their results are therefore slightly less exact, and the dashboard says so.
+This keeps fifteen extra accounts within the free quote limit. Their results are therefore slightly less exact, and the dashboard says so.
 
 ## Limits of the model
 

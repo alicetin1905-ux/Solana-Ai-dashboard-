@@ -5,7 +5,10 @@ import { clamp, fmt, isAddress } from '../core/util.ts';
 import { withdrawnPct } from './market.ts';
 
 export interface Fetched<T> { data: T | null; ok: boolean; at: number | null; error?: string }
+/** How many collapsed tokens we remember, and how many of them share this creator or its linked wallets. */
+export interface RugMemory { known: number; creatorTokens: number; wallets: number }
 export interface SecurityInput {
+  memory?: RugMemory;
   mint: string; now: number; pool: string | null; frame: Frame | null; history: Frame[];
   onchain: Fetched<MintInfo>; rug: Fetched<RugReport>; exit: Exitability | null; creator: CreatorProfile | null; links: WalletLink[]; hasSocials: boolean;
   /** Age of the token; null = unknown, which is treated like a young token. */
@@ -129,6 +132,9 @@ export function evaluateSecurity(i: SecurityInput): SecurityReport {
   const c = i.creator;
   if (c?.score !== null && c?.score !== undefined) add('creator_history', 'Creator history', c.score < 20 ? fail('high', c.evidence.join('; '), 25) : c.score < 45 ? warn('medium', c.evidence.join('; '), 10) : ok(c.evidence.join('; ') || 'No adverse history found'), 'suspected', 'creator intelligence', c.ts);
   else add('creator_history', 'Creator history', unknown('Creator profile not available', 4), 'suspected', 'creator intelligence', null);
+  const mem = i.memory;
+  if (mem) add('rug_memory', 'Seen in an earlier collapse', mem.creatorTokens ? fail('high', `The same creator made ${mem.creatorTokens} token(s) that collapsed while this lab was watching`, 30)
+    : mem.wallets ? warn('medium', `${mem.wallets} linked wallet(s) were also linked to a token that collapsed`, 12) : ok(`No match with the ${mem.known} collapsed token(s) this lab remembers`), 'suspected', 'own observations', i.now);
   const bundle = i.links.filter((l) => l.kind === 'same_slot_launch_buy');
   if (bundle.length) {
     const n = new Set(bundle.flatMap((l) => [l.a, l.b])).size;

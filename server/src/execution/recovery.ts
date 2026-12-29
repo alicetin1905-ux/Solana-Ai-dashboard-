@@ -9,6 +9,7 @@ export interface RecoveryStage { atMultiple: number; /** cumulative share of cos
 export function recoveryStages(policy: RecoveryPolicyId, m: { volatility5mPct: number | null; exitability: number | null; verdict: string | null }): RecoveryStage[] {
   switch (policy) {
     case 'conservative': return [{ atMultiple: 1.3, recoverPct: 50 }, { atMultiple: 1.6, recoverPct: 100 }];
+    case 'early': return [{ atMultiple: 1.2, recoverPct: 40 }, { atMultiple: 2, recoverPct: 100 }]; // tournament only, not a setting
     case 'balanced': return [{ atMultiple: 2, recoverPct: 100 }];
     case 'aggressive': return [{ atMultiple: 3, recoverPct: 100 }];
     case 'adaptive': {

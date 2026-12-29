@@ -211,7 +211,7 @@ export class Universe {
     return [...this.tokens.values()].filter((t) => t.frames.length).sort((a, b) => rank(b, now) - rank(a, now)).slice(0, limit).map((t) => {
       const f = t.frames.at(-1)!; const best = [...t.signals].sort((a, b) => Number(b.triggered) - Number(a.triggered) || b.score - a.score)[0];
       return { mint: t.meta.mint, symbol: t.meta.symbol, name: t.meta.name, icon: t.meta.icon, dex: t.meta.dex, ageMs: this.ageMs(t, now), priceUsd: f.priceUsd, change5m: f.change5m, change1h: f.change1h, liquidityUsd: f.liquidityUsd, vol5m: f.vol5m, vol1h: f.vol1h, mcapUsd: f.mcapUsd, buySell: buySellRatio(f), holders: f.holders,
-        creatorScore: t.creator?.score ?? null, securityScore: t.security?.score ?? null, verdict: t.security?.verdict ?? null, alpha: t.alpha?.score ?? null, exitability: t.exit?.score ?? null, lifecycle: t.lifecycle, categories: t.categories, sources: t.meta.sources, updatedAt: f.ts, best: best ? { strategy: best.strategy, score: best.score, triggered: best.triggered } : null };
+        creatorScore: t.creator?.limited ? null : t.creator?.score ?? null, securityScore: t.security?.score ?? null, verdict: t.security?.verdict ?? null, alpha: t.alpha?.score ?? null, exitability: t.exit?.score ?? null, lifecycle: t.lifecycle, categories: t.categories, sources: t.meta.sources, updatedAt: f.ts, best: best ? { strategy: best.strategy, score: best.score, triggered: best.triggered } : null };
     });
   }
 }

@@ -12,7 +12,7 @@ import { markIntervals, PositionManager } from '../src/execution/positionManager
 import { addToken, FakePool, frame, MINT, report, settings, testDb } from './helpers.ts';
 
 /** Full position lifecycle against a simulated pool: only the clock and the market are fake. */
-let db: Db; let u: Universe; let eng: PaperEngine; let pm: PositionManager; let pool: FakePool; let s: Settings; let agents: AgentRuntime; let id: number; let dump: string | null; let t0 = 1_800_000_000_000;
+let db: Db; let u: Universe; let eng: PaperEngine; let pm: PositionManager; let pool: FakePool; let s: Settings; let agents: AgentRuntime; let id: number; let dump: string | null; let t0 = 1_800_000_000_000; const rugs: string[] = [];
 const push = (o: Partial<Frame> = {}) => { u.get(MINT)!.frames.push(frame({ ts: Date.now(), priceSol: pool.sol / pool.tokens / 1e3, priceUsd: pool.sol / pool.tokens * 0.06, liquidityUsd: pool.sol / 1e9 * 120, ...o })); };
 const step = async (ms = 25_000, o: Partial<Frame> = {}) => { t0 += ms; vi.setSystemTime(t0); push(o); await pm.tick(); return (await eng.get(id))!; };
 const events = async () => (await db.query('select type from system_events')).map((r) => r.type);
@@ -20,7 +20,7 @@ const events = async () => (await db.query('select type from system_events')).ma
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: t0 }); db = await testDb(); await addToken(db); s = settings(); dump = null; agents = new AgentRuntime(db); u = new Universe(db, agents); u.solUsd = 60; u.add({ mint: MINT, source: 'test', symbol: 'TST' }); u.get(MINT)!.deepAt = 1e15;
   eng = new PaperEngine(db, () => s, () => 60); await eng.ensureAccount('main', 'Main', 'main', {}); pool = new FakePool(500, 5e14);
-  pm = new PositionManager(db, eng, u, { creatorDump: () => dump, analyse: async () => {} } as unknown as Intel, agents, new EventLog(db), () => s, { quote: pool.quote, tokenAmounts: async (a) => a.map(() => null), jupiterRpm: 600, sleep: async () => {} });
+  pm = new PositionManager(db, eng, u, { creatorDump: () => dump, analyse: async () => {}, rememberRug: async (m: string) => { rugs.push(m); } } as unknown as Intel, agents, new EventLog(db), () => s, { quote: pool.quote, tokenAmounts: async (a) => a.map(() => null), jupiterRpm: 600, sleep: async () => {} });
   const e = await eng.beginEntry({ accountId: 'main', mint: MINT, symbol: 'TST', pool: null, dex: null, creator: null, decimals: 6, strategy: 'hybrid', recoveryPolicy: 'balanced', runnerProfile: 'balanced', sizeSol: 1, liquidityUsd: 60_000, entry: {} }); if ('rejected' in e) throw new Error(e.rejected);
   const q = await pool.quote(SOL_MINT, MINT, toLamports(1)); await eng.settleEntry(e, q, q, null); id = e.positionId;
 });
@@ -56,6 +56,20 @@ describe('position lifecycle', () => {
   it('kill switch does not trap open positions', async () => { s = { ...s, killSwitch: true }; pool.pump(0.4); expect((await step()).state).toBe('CLOSED'); });
   it('fake volume does not move the runner or the mark', async () => { const a = await step(); const b = await step(25_000, { vol5m: 9e9, buys5m: 99_999 }); expect(b.mark).toBe(a.mark); expect(b.state).toBe('OPEN_UNRECOVERED'); });
   it('a failed recovery sale is retried and still fills once', async () => { pool.pump(2.3); const real = pool.quote; let n = 0; (pm as unknown as { io: { quote: typeof real } }).io.quote = async (a, b, r) => { n++; return n >= 2 && n <= 4 ? null : real(a, b, r); }; await step(); for (let i = 0; i < 3; i++) await step(); const p = (await eng.get(id))!; expect(p.state).toBe('RUNNER_ACTIVE'); expect(p.recovered).toBeLessThanOrEqual(p.cost); expect(await events()).toContain('CAPITAL_RECOVERED'); });
+});
+
+describe('failed exits', () => {
+  it('waits between attempts while nobody buys, reports once a minute, and still writes the position off', async () => {
+    await step(); pool.noSell = true; await step(); await step(61_000); const orders = async () => (await db.query(`select count(*)::int n from orders where purpose like 'exit%'`))[0]!.n as number; const a = await orders(); expect(a).toBe(1);
+    for (let i = 0; i < 20; i++) await step(1500); expect((await orders()) - a).toBeLessThanOrEqual(3); expect(agents.list().find((x) => x.id === 'runner')!.errors).toBe(1);
+    let p = await step(1500); for (let i = 0; i < 6 && p.state !== 'RUG_EXIT'; i++) p = await step(150_000); expect(p.state).toBe('RUG_EXIT'); expect(rugs).toContain(MINT);
+  });
+  it('sells at once when a buyer returns', async () => { await step(); pool.noSell = true; await step(); await step(61_000); pool.noSell = false; expect((await step(6100)).state).toBe('OPEN_UNRECOVERED'); pool.pump(0.4); expect((await step(6000)).state).toBe('CLOSED'); });
+  it('an on-chain price fall asks for a new quote before the interval is over', async () => {
+    u.get(MINT)!.meta.poolAddress = 'P1'; await db.query(`insert into pools (address, mint, base_vault, quote_vault, updated_at) values ('P1',$1,'B','Q',0)`, [MINT]);
+    const w = pm as unknown as { io: { tokenAmounts: (a: string[]) => Promise<(bigint | null)[]>; jupiterRpm: number } }; w.io.jupiterRpm = 30; w.io.tokenAmounts = async (a) => a.map((x) => BigInt(Math.floor(x === 'B' ? pool.tokens : pool.sol)));
+    await step(); const at = (await eng.get(id))!.markAt!; const flat = { priceSol: 1, priceUsd: 1 }; await step(4100, flat); expect((await eng.get(id))!.markAt).toBe(at); pool.pump(0.5); await step(4100, flat); const p = await step(4100, flat); expect(p.state).toBe('CLOSED'); expect(p.exitReason).toMatch(/Stop loss/);
+  });
 });
 
 describe('mark speed', () => {
