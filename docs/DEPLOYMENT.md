@@ -30,6 +30,16 @@ It runs after you log in, not at the login screen, and cannot run while the Mac 
 
 On other systems, let your service manager run `node --import tsx server/src/keepAlive.ts`.
 
+## On your phone, through Tailscale
+
+The dashboard stays on this machine and is passed on only to devices in your own Tailscale network. Never use Tailscale Funnel for it: that is public.
+
+1. Put the full name of the machine in `.env`: `ALLOWED_HOSTS=my-mac.example.ts.net`. Only this exact name is accepted; without `API_TOKEN`, every other name is refused.
+2. Restart the lab.
+3. Run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` and open `https://my-mac.example.ts.net:8443`.
+
+Every device in that network can then use the whole dashboard, settings included. Set `API_TOKEN` as well when you share the network with others. Undo it with `tailscale serve --https=8443 off`.
+
 ## For long runs: PostgreSQL
 
 ```bash

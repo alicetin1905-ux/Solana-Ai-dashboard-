@@ -37,6 +37,6 @@ The optional language model receives stored facts and returns text. Its output i
 ## Application security
 
 - There is no wallet, signing or private-key code, and no setting for one. Quotes are requested without a wallet address.
-- The server listens on `127.0.0.1` by default and refuses to start on another address without `API_TOKEN`.
+- The server listens on `127.0.0.1` by default and refuses to start on another address without `API_TOKEN`. Without a token it answers only requests addressed to this machine or to a name listed in `ALLOWED_HOSTS`.
 - Changes require JSON and a matching origin, which blocks cross-site requests. A strict content policy is set.
 - Token names, links and images are untrusted. They are rendered as text, and only `https` links are opened. Images load from their original host, which can therefore see your IP address.

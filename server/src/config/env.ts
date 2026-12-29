@@ -18,6 +18,8 @@ export const env = {
   host: str('HOST', '127.0.0.1'),
   port: num('PORT', 8787),
   apiToken: str('API_TOKEN'),
+  /** exact names under which a private proxy on this machine, such as Tailscale Serve, may pass on requests */
+  allowedHosts: str('ALLOWED_HOSTS').toLowerCase().split(',').map((h) => h.trim()).filter(Boolean),
   logLevel: str('LOG_LEVEL', 'info'),
   databaseUrl: str('DATABASE_URL'),
   dataDir: resolve(str('DATA_DIR', './data')),

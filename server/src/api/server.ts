@@ -32,8 +32,8 @@ const same = (a: string, b: string) => { const x = Buffer.from(a); const y = Buf
 const hostOf = (h: string) => h.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
 const POS_CLOSED = `('CLOSED','RUG_EXIT','TRADE_FAILED')`;
 
-export async function buildApi(d: ApiDeps, opts: { host?: string; token?: string } = {}): Promise<FastifyInstance> {
-  const host = opts.host ?? env.host; const token = opts.token ?? env.apiToken;
+export async function buildApi(d: ApiDeps, opts: { host?: string; token?: string; allowedHosts?: string[] } = {}): Promise<FastifyInstance> {
+  const host = opts.host ?? env.host; const token = opts.token ?? env.apiToken; const allowed = opts.allowedHosts ?? env.allowedHosts;
   if (!isLoopback(host) && token.length < 16) throw new Error('API_TOKEN of at least 16 characters is required when HOST is not a loopback address');
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024 });
   await app.register(fastifyWebsocket, { options: { maxPayload: 4096 } });
@@ -41,7 +41,7 @@ export async function buildApi(d: ApiDeps, opts: { host?: string; token?: string
   app.addHook('onRequest', async (req, reply) => {
     reply.headers({ 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'" });
     // Without a token, only requests addressed to this machine are served: blocks DNS rebinding from a web page.
-    if (!token && !isLoopback(hostOf(req.headers.host ?? ''))) throw new ApiError(403, 'Host not allowed');
+    const to = hostOf(req.headers.host ?? '').toLowerCase(); if (!token && !isLoopback(to) && !allowed.includes(to)) throw new ApiError(403, 'Host not allowed');
     const origin = req.headers.origin; const needs = req.method !== 'GET' && req.method !== 'HEAD'; const ws = req.headers.upgrade?.toLowerCase() === 'websocket';
     if ((needs || ws) && origin) { let o: URL | null = null; try { o = new URL(origin); } catch { /* handled below */ } if (!o || (o.host !== req.headers.host && !(isLoopback(hostOf(o.host)) && isLoopback(host)))) throw new ApiError(403, 'Origin not allowed'); }
     if (needs && !(req.headers['content-type'] ?? '').startsWith('application/json')) throw new ApiError(415, 'Send application/json');
