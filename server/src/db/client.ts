@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { uptime } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { PGlite } from '@electric-sql/pglite';
@@ -18,7 +19,8 @@ export function lockDir(dir: string): () => void {
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
   if (existsSync(file)) {
     const pid = Number(readFileSync(file, 'utf8'));
-    if (pid && pid !== process.pid && alive(pid)) throw new Error(`The data directory ${dir} is in use by process ${pid}. Stop it first, or set DATABASE_URL to use a PostgreSQL server.`);
+    const reboot = statSync(file).mtimeMs < Date.now() - uptime() * 1000 - 60_000; // then the number belongs to another program by now
+    if (pid && pid !== process.pid && !reboot && alive(pid)) throw new Error(`The data directory ${dir} is in use by process ${pid}. Stop it first, or set DATABASE_URL to use a PostgreSQL server.`);
     unlinkSync(file); // left behind by a crash
   }
   writeFileSync(file, String(process.pid), { flag: 'wx' });

@@ -13,6 +13,7 @@
     "dev:web": "vite web",
     "build": "vite build web",
     "start": "tsx server/src/main.ts",
+    "service": "node --import tsx server/src/service.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json --noEmit",
