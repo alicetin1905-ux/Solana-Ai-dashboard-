@@ -25,6 +25,9 @@ export const env = {
   dataDir: resolve(str('DATA_DIR', './data')),
   /** where daily backups go; empty = the backups folder inside DATA_DIR */
   backupDir: str('BACKUP_DIR') && resolve(str('BACKUP_DIR')),
+  /** secret ntfy channel for phone messages; empty = off */
+  ntfyTopic: str('NTFY_TOPIC'),
+  ntfyUrl: str('NTFY_URL', 'https://ntfy.sh').replace(/\/+$/, ''),
   jupiterKey,
   jupiterRpm: num('JUPITER_RPM', jupiterKey ? 60 : 30),
   rpcUrl: str('SOLANA_RPC_URL', 'https://api.mainnet-beta.solana.com'),

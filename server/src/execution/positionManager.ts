@@ -168,10 +168,11 @@ export class PositionManager {
     }
     this.retry.delete(p.id);
     if (main) this.agents.report(purpose === 'recovery' ? 'recovery' : 'runner', { state: 'Monitoring position', task: `${purpose} ${p.symbol}`, mint: p.mint, decision: purpose.toUpperCase(), confidence: 1, conclusion: `Received ${toSol(r.net).toFixed(4)} SOL net. ${reason}`, refs: [`position:${p.id}`, `order:${i.orderId}`] });
-    if (r.state === 'RUNNER_ACTIVE' && purpose === 'recovery' && main) this.events.emit('info', 'CAPITAL_RECOVERED', `${p.symbol}: original capital recovered, runner active`, p.mint, { position: p.id }, 0);
+    if (r.state === 'RUNNER_ACTIVE' && purpose === 'recovery' && main) this.events.emit('info', 'CAPITAL_RECOVERED', `${p.symbol}: original capital recovered, runner active`, p.mint, { position: p.id, symbol: p.symbol }, 0);
+    if (r.state === 'RECOVERY_PARTIAL' && purpose === 'recovery' && main) this.events.emit('info', 'PART_SOLD', `${p.symbol}: part sold, ${toSol(r.net).toFixed(4)} SOL of the cost is back`, p.mint, { position: p.id, symbol: p.symbol, sol: toSol(r.net) }, 0);
     if (r.state === 'CLOSED' || r.state === 'RUG_EXIT') this.closed(p, reason, rug ? 'critical' : 'info', main);
   }
-  private closed(p: Pos, reason: string, level: 'info' | 'critical', main: boolean) { this.retry.delete(p.id); if (COLLAPSE.test(reason)) void this.intel.rememberRug(p.mint, p.creator, reason).catch((e: unknown) => { log.warn({ err: errMsg(e) }, 'rug memory failed'); }); if (main) void this.engine.get(p.id).then((x) => { this.events.emit(level, 'TRADE_CLOSED', `${p.symbol} closed with ${x ? toSol(x.realized).toFixed(4) : '?'} SOL realized: ${reason}`, p.mint, { position: p.id }, 0); }); }
+  private closed(p: Pos, reason: string, level: 'info' | 'critical', main: boolean) { this.retry.delete(p.id); if (COLLAPSE.test(reason)) void this.intel.rememberRug(p.mint, p.creator, reason).catch((e: unknown) => { log.warn({ err: errMsg(e) }, 'rug memory failed'); }); if (main) void this.engine.get(p.id).then((x) => { this.events.emit(level, 'TRADE_CLOSED', `${p.symbol} closed with ${x ? toSol(x.realized).toFixed(4) : '?'} SOL realized: ${reason}`, p.mint, { position: p.id, symbol: p.symbol, reason, pnl: x && toSol(x.realized), pct: x && x.cost > 0n ? Number(x.realized) / Number(x.cost) * 100 : null }, 0); }); }
 
   /** Manual exit from the dashboard: same path, same realism. */
   async closeManually(id: number): Promise<boolean> { const p = await this.engine.get(id); if (!p || p.accountId !== MAIN) return false; await this.sell(p, this.quotes.get(p.mint)?.curve ?? null, p.held, 'exit', 'Closed manually by the user', false); return true; }

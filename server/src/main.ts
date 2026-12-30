@@ -15,6 +15,7 @@ import { bus } from './core/bus.ts';
 import { EventLog } from './core/events.ts';
 import { QueueTimeoutError } from './core/limiter.ts';
 import { log } from './core/log.ts';
+import { Notifier, pauseNotice, phoneMessage } from './core/notify.ts';
 import { SettingsStore } from './core/settingsStore.ts';
 import { Supervisor } from './core/supervisor.ts';
 import { errMsg } from './core/util.ts';
@@ -32,7 +33,7 @@ import { trackRejections } from './learning/missed.ts';
 const startedAt = Date.now();
 const db = await openDb({ exclusive: true, url: env.databaseUrl, dataDir: env.dataDir }); const applied = await migrate(db); log.info({ database: db.kind, applied }, 'database ready');
 const store = new SettingsStore(db); await store.load(); const settings = () => store.get();
-const agents = new AgentRuntime(db); await agents.load(); const events = new EventLog(db); const llm = new Llm();
+const agents = new AgentRuntime(db); await agents.load(); const events = new EventLog(db); const phone = new Notifier(env.ntfyTopic, env.ntfyUrl); events.onEvent = (e) => { phone.push(phoneMessage(e)); }; const llm = new Llm();
 const u = new Universe(db, agents); const engine = new PaperEngine(db, settings, () => u.solUsd);
 const intel = new Intel(db, u, agents, events, settings);
 const pm = new PositionManager(db, engine, u, intel, agents, events, settings, { quote, tokenAmounts, jupiterRpm: env.jupiterRpm });
@@ -56,7 +57,7 @@ const sup = new Supervisor((task, err) => { events.emit('warn', 'TASK_FAILED', `
 let backup: BackupInfo | null = db.copyTo ? listBackups(backupDir())[0] ?? null : null;
 const status = (): SystemStatus => {
   const b = [...blockers()]; if (settings().killSwitch) b.unshift('Kill switch is on');
-  return { backup: backup && { at: backup.at, bytes: backup.bytes }, startedAt, now: Date.now(), mode: 'PAPER', entriesAllowed: b.length === 0, entryBlockers: b, killSwitch: settings().killSwitch, database: db.kind, universe: u.tokens.size, work: { ...agents.work }, candidates: [...u.tokens.values()].filter((t) => t.signals.some((s) => s.triggered)).length, solUsd: u.solUsd, llm: { enabled: llm.enabled, calls: llm.calls }, sources: sources.map((s) => s.health()), tasks: sup.status(), market: pipeline.regime(), counters: { ...u.counters, ...pipeline.counters, reviewQueue: pipeline.queued } };
+  return { phone: phone.status(), backup: backup && { at: backup.at, bytes: backup.bytes }, startedAt, now: Date.now(), mode: 'PAPER', entriesAllowed: b.length === 0, entryBlockers: b, killSwitch: settings().killSwitch, database: db.kind, universe: u.tokens.size, work: { ...agents.work }, candidates: [...u.tokens.values()].filter((t) => t.signals.some((s) => s.triggered)).length, solUsd: u.solUsd, llm: { enabled: llm.enabled, calls: llm.calls }, sources: sources.map((s) => s.health()), tasks: sup.status(), market: pipeline.regime(), counters: { ...u.counters, ...pipeline.counters, reviewQueue: pipeline.queued } };
 };
 
 // --- loops -----------------------------------------------------------------
@@ -83,6 +84,7 @@ if (db.copyTo) sup.add('backup', 1_800_000, async () => {
   // Not thrown: a failed task is retried within a minute, and each attempt reads the whole database.
   catch (e) { events.emit(backup && Date.now() - backup.at < 2 * 86_400_000 ? 'warn' : 'critical', 'BACKUP_FAILED', `Backup failed: ${errMsg(e)}`, null, null, 21_600_000); }
 }, 240_000);
+const paused = pauseNotice(); sup.add('phone messages', 60_000, async () => { phone.push(paused(blockers())); }, 120_000);
 sup.add('retention', 3_600_000, async () => {
   const cut = Date.now() - settings().snapshotRetentionDays * 86_400_000;
   // Tokens we traded keep their full history so replays stay complete.
@@ -101,14 +103,14 @@ sup.add('broadcast positions', 1000, async () => {
 sup.add('broadcast radar', 4000, async () => { bus.publish({ t: 'radar', d: u.radar() }); }, 3000);
 const stream = new PumpStream((m) => { u.onCreate(m); }, (m) => { u.onMigrate(m); }); stream.start();
 
-const app = await buildApi({ db, u, intel, engine, pm, agents, events, store, bt, learning, status });
+const app = await buildApi({ db, u, intel, engine, pm, agents, events, store, bt, learning, status, phone });
 await app.listen({ host: env.host, port: env.port }); log.info(`Paper trading lab on http://${env.host}:${env.port}`);
 events.emit('info', 'STARTED', `Lab started in paper mode (${db.kind})`, null, null, 0);
 
 let stopping = false;
 const stop = async (sig: string) => {
   if (stopping) return; stopping = true; log.info({ sig }, 'shutting down');
-  try { stream.stop(); await sup.stop(); agents.stop(); app.websocketServer.clients.forEach((c) => { c.terminate(); }); await app.close(); await db.close(); } catch (e) { log.error({ err: errMsg(e) }, 'shutdown problem'); }
+  try { stream.stop(); await sup.stop(); await phone.flush(); agents.stop(); app.websocketServer.clients.forEach((c) => { c.terminate(); }); await app.close(); await db.close(); } catch (e) { log.error({ err: errMsg(e) }, 'shutdown problem'); }
   process.exit(0);
 };
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { void stop(s); });

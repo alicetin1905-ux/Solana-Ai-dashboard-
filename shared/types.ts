@@ -341,6 +341,8 @@ export interface RadarRow {
 }
 
 export interface SystemStatus {
+  /** Messages to a phone. */
+  phone: { on: boolean; problem: string | null; sent: number; lastSentAt: number | null; waiting: number; lastError: string | null };
   /** Newest backup of the embedded database; null when there is none or another database is used. */
   backup: { at: number; bytes: number } | null;
   startedAt: number;

@@ -123,7 +123,7 @@ export class Pipeline {
       if (b.a.kind !== 'main') continue;
       if (r.ok) { this.counters.entries++; this.u.held.add(m.mint); }
       this.agents.report('entry', { state: r.ok ? 'Monitoring position' : 'Error', task: `Buy ${m.symbol}`, mint: m.mint, to: r.ok ? 'recovery' : null, decision: r.ok ? 'ENTER' : 'FAILED', confidence: t.security?.confidence ?? null, conclusion: r.ok ? `Paper bought ${s.entrySizeSol} SOL via ${b.sig.strategy} (${b.sig.score}/100)` : `Paper order failed: ${r.failure}`, refs: [`position:${b.e.positionId}`, `order:${b.e.orderId}`] });
-      this.events.emit(r.ok ? 'info' : 'warn', r.ok ? 'ENTRY' : 'ENTRY_FAILED', r.ok ? `Bought ${m.symbol} for ${s.entrySizeSol} SOL (${b.sig.strategy})` : `${m.symbol} entry failed: ${r.failure}`, m.mint, { position: b.e.positionId }, 0);
+      this.events.emit(r.ok ? 'info' : 'warn', r.ok ? 'ENTRY' : 'ENTRY_FAILED', r.ok ? `Bought ${m.symbol} for ${s.entrySizeSol} SOL (${b.sig.strategy})` : `${m.symbol} entry failed: ${r.failure}`, m.mint, { position: b.e.positionId, symbol: m.symbol, sol: s.entrySizeSol }, 0);
       if (r.ok && this.llm.enabled) void this.llm.comment('Comment on this paper entry', { symbol: m.symbol, ...this.snapshot(t, b.sig) }).then((c) => { if (c) this.agents.report('alpha', { state: 'Analyzing', task: `Commentary on ${m.symbol}`, mint: m.mint, engine: 'llm', confidence: c.confidence, conclusion: `${c.summary} ${c.interpretation} Risks: ${c.risks.join('; ')}`, refs: [`position:${b.e.positionId}`] }); });
     }
   }

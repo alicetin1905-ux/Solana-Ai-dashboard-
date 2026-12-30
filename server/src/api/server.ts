@@ -15,6 +15,7 @@ import { env, isLoopback } from '../config/env.ts';
 import { SETTING_DEFS } from '../config/settings.ts';
 import { bus } from '../core/bus.ts';
 import type { EventLog } from '../core/events.ts';
+import type { Notifier } from '../core/notify.ts';
 import type { SettingsStore } from '../core/settingsStore.ts';
 import { errMsg, isAddress } from '../core/util.ts';
 import type { Db } from '../db/client.ts';
@@ -27,7 +28,7 @@ import type { Learning } from '../learning/learning.ts';
 import { filterEffectiveness, PEAK } from '../learning/missed.ts';
 import { BASELINE } from '../engines/tournament.ts';
 
-export interface ApiDeps { db: Db; u: Universe; intel: Intel; engine: PaperEngine; pm: PositionManager; agents: AgentRuntime; events: EventLog; store: SettingsStore; bt: BacktestService; learning: Learning; status: () => SystemStatus; webDir?: string }
+export interface ApiDeps { db: Db; u: Universe; intel: Intel; engine: PaperEngine; pm: PositionManager; agents: AgentRuntime; events: EventLog; store: SettingsStore; bt: BacktestService; learning: Learning; status: () => SystemStatus; phone?: Notifier; webDir?: string }
 class ApiError extends Error { constructor(readonly statusCode: number, message: string) { super(message); } }
 const same = (a: string, b: string) => { const x = Buffer.from(a); const y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 const hostOf = (h: string) => h.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
@@ -105,6 +106,9 @@ export async function buildApi(d: ApiDeps, opts: { host?: string; token?: string
     return { byStrategy, byLifecycle, byDay, trades, totals: totals[0] };
   });
   app.post('/api/positions/:id/close', async (r) => { if (!(await d.pm.closeManually(idOf(r.params)))) throw new ApiError(409, 'This position cannot be closed right now'); return { ok: true }; });
+  // The channel name is only shown on request and never part of the status that every page receives.
+  app.get('/api/phone', async () => ({ topic: d.phone?.on ? d.phone.topic : null }));
+  app.post('/api/phone/test', async () => { if (!d.phone?.on) throw new ApiError(409, 'Phone messages are off'); d.phone.push({ title: 'Test message', body: 'Messages from the lab arrive on this phone', tag: 'bell' }); await d.phone.flush(12_000); const s = d.phone.status(); if (s.waiting) throw new ApiError(502, `Not sent yet: ${s.lastError ?? 'still busy'}`); if (s.lastError) throw new ApiError(502, s.lastError); return { ok: true }; });
   app.post('/api/account/reset', async (r) => { const b = z.strictObject({ confirm: z.literal('RESET'), reason: z.string().trim().min(3).max(300) }).parse(r.body); try { await d.engine.reset(MAIN, b.reason); } catch (e) { throw new ApiError(409, errMsg(e)); } d.events.emit('warn', 'ACCOUNT_RESET', `Paper account reset by user: ${b.reason}`, null, null, 0); return { ok: true }; });
 
   // ------------------------------------------------------------- tokens

@@ -21,6 +21,10 @@ describe('keep alive', () => {
     const port = await freePort(); const s = createServer((_q, r) => { r.end('ok'); }); await new Promise<void>((r) => { s.listen(port, '127.0.0.1', r); }); k = watch(port); await new Promise((r) => setTimeout(r, 400)); expect(k.starts()).toBe(0);
     s.closeAllConnections(); s.close(); await until(async () => k!.starts() === 1 && await up(port), 'take over');
   });
+  it('tells once when the lab goes down and once when it is back, and nothing on a wanted stop', async () => {
+    const port = await freePort(); const said: boolean[] = []; k = keepAlive({ cmd: process.execPath, args: ['-e', `require('http').createServer((q, r) => r.end('ok')).listen(${port}, '127.0.0.1')`], url: `http://127.0.0.1:${port}/`, log: () => {}, onChange: (u) => { said.push(u); }, everyMs: 60, timeoutMs: 200, stopMs: 300, waitMs: 50 });
+    await until(() => said.length === 1, 'up'); process.kill(k.pid()!, 'SIGKILL'); await until(() => said.length === 3, 'down and up'); await k.stop(); expect(said).toEqual([true, false, true]);
+  });
   it('stops the lab with it', async () => { const port = await freePort(); const w = watch(port); await until(() => up(port), 'start'); const pid = w.pid()!; await w.stop(); expect(() => process.kill(pid, 0)).toThrow(); });
 });
 
