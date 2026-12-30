@@ -341,6 +341,8 @@ export interface RadarRow {
 }
 
 export interface SystemStatus {
+  /** Newest backup of the embedded database; null when there is none or another database is used. */
+  backup: { at: number; bytes: number } | null;
   startedAt: number;
   now: number;
   mode: 'PAPER';

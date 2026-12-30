@@ -78,8 +78,27 @@ Run **one** server per database. A second one refuses to start.
 |---|---|
 | Health check | `GET /api/health` |
 | Counters | `GET /api/metrics` |
-| Backup | `pg_dump`, or stop the server and copy `./data` |
+| Backup | Automatic for the embedded database, see below. PostgreSQL server: `pg_dump` |
 | Update | Stop, `git pull`, `npm ci`, `npm run build`, start |
 | Behind an HTTP proxy | Set `NODE_USE_ENV_PROXY=1` as well as the proxy variables |
 
 A free Jupiter key and a dedicated RPC URL are the two most useful upgrades. See `.env.example`.
+
+## Backups
+
+With the embedded database the lab copies itself once a day to `data/backups` and keeps the last seven. Each copy is opened and counted before it counts as a backup. The System page shows the last one; a failure appears as an alert. While the copy is read, other work waits: about a second for a small database, longer for a large one.
+
+```bash
+npm run backup -- list
+npm run backup -- check lab-2026-12-30T0215.tar.gz
+```
+
+To go back, stop the lab first, restore, and start it again. The database that was there is moved aside, not deleted.
+
+```bash
+npm run service -- off
+npm run backup -- restore lab-2026-12-30T0215.tar.gz
+npm run service -- on
+```
+
+These copies are on the same disk, so they do not help when that disk fails. Set `BACKUP_DIR` in `.env` to a folder on another disk to keep them there instead.

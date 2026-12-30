@@ -89,3 +89,12 @@ test('can be added to a phone home screen with its own icon', async ({ page, req
   await open(page, 'overview', 'Overview'); const icon = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'); const m = await (await request.get((await page.locator('link[rel="manifest"]').getAttribute('href'))!)).json(); expect(m.display).toBe('standalone');
   for (const src of [icon!, ...m.icons.map((i: { src: string }) => i.src)]) expect((await request.get(src)).headers()['content-type'], src).toBe('image/png');
 });
+
+test('on the overview a notice hides no agent, and five positions fit', async ({ page }) => {
+  // Invented positions and notices, only in this browser: the test is about the layout.
+  const list = Array.from({ length: 5 }, (_, i) => ({ id: i + 1, mint: `M${i}`, symbol: `COIN${i}`, state: 'OPEN_UNRECOVERED', strategy: 'first_pullback', openedAt: Date.now() - 6e6, costSol: 0.5, realizedSol: 0, unrealizedSol: 0.05, multiple: 1.1, markSol: 0.55, markAt: Date.now(), markBasis: 'jupiter quote', runnerStartedAt: null }));
+  await page.routeWebSocket(/api\/ws/, (ws) => { const s = ws.connectToServer(); s.onMessage((m) => { const j = JSON.parse(String(m)); ws.send(j.t === 'positions' ? JSON.stringify({ t: 'positions', d: list }) : m); }); setTimeout(() => { for (const id of [1, 2]) ws.send(JSON.stringify({ t: 'event', d: { id: 9e6 + id, ts: Date.now(), level: 'critical', type: 'TEST', message: `Layout notice ${id} `.repeat(8), mint: null } })); }, 3000); });
+  await page.setViewportSize({ width: 1440, height: 900 }); await open(page, 'overview', 'Overview'); await expect(page.locator('.notice')).toHaveCount(1); await expect(page.locator('.notice')).toContainText('+1 more'); await expect(page.locator('.pos-card')).toHaveCount(5);
+  const r = await page.evaluate(() => { const box = (e: Element) => e.getBoundingClientRect(); const n = box(document.querySelector('.notice')!); const l = document.querySelector('.pos-list')!; return { hit: [...document.querySelectorAll('.space-agent, .space-card, main button')].filter((e) => { const a = box(e); return a.left < n.right && n.left < a.right && a.top < n.bottom && n.top < a.bottom; }).length, hidden: l.scrollHeight - l.clientHeight }; });
+  expect(r).toEqual({ hit: 0, hidden: 0 }); await page.getByRole('button', { name: 'Dismiss' }).click(); await expect(page.locator('.notice')).not.toContainText('more'); await expect(page.locator('.notice')).toHaveCount(0, { timeout: 20_000 });
+});

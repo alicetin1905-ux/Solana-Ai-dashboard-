@@ -28,7 +28,7 @@ export function App() {
       <Suspense fallback={<Skeleton h={320} />}>{page === 'radar' ? <RadarView /> : page === 'token' && arg ? <Token key={arg} mint={arg} /> : page === 'arena' ? <Arena /> : page === 'runners' ? <Runners /> : page === 'agents' ? <Agents /> : page === 'security' ? <Security /> : page === 'wallets' ? <Wallets /> : page === 'analytics' ? <Analytics /> : page === 'history' ? <HistoryView open={arg} /> : page === 'research' ? <Research tab={arg} mint={hash.split('/')[2]} /> : page === 'system' ? <System /> : page === 'settings' ? <Settings /> : <Overview />}</Suspense>
     </main></div>
     <nav aria-label="Main" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-line flex overflow-x-auto pb-[env(safe-area-inset-bottom)]">{NAV.map(([k, l, I]) => <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined} className={`flex flex-col items-center justify-center gap-1 min-w-[76px] h-14 text-[11px] ${page === k ? 'text-ink' : 'text-ink3'}`}><I size={18} aria-hidden />{l}</a>)}</nav>
-    <Toasts />{ask && <TokenPrompt done={() => { setAsk(false); }} />}
+    <Toasts slim={page === 'overview'} />{ask && <TokenPrompt done={() => { setAsk(false); }} />}
   </div>{booting && !ask && <div className={prefs.reducedMotion ? 'reduce-motion' : ''}><Boot onDone={endBoot} /></div>}</MotionConfig>;
 }
 
@@ -46,8 +46,11 @@ function TopBar() {
       {status && <button className={`btn ${status.killSwitch ? 'btn-danger' : ''}`} aria-pressed={status.killSwitch} onClick={() => void kill()} title="Stops new entries. Open positions keep being managed.">{status.killSwitch ? 'Kill switch on: resume entries' : 'Stop entries'}</button>}</span></div>
     {err && <div className="px-6 pb-2"><ErrorBox msg={err} /></div>}</header>;
 }
-function Toasts() {
-  const toasts = useLab((s) => s.toasts); const dismiss = useLab((s) => s.dismiss);
+function Toasts({ slim }: { slim: boolean }) {
+  const toasts = useLab((s) => s.toasts); const dismiss = useLab((s) => s.dismiss); const first = toasts[0];
+  // The overview is meant to be left open, so a notice makes room by itself. It stays in the alert list.
+  useEffect(() => { if (!slim || !first) return; const x = setTimeout(() => { dismiss(first.id); }, 15_000); return () => { clearTimeout(x); }; }, [slim, first, dismiss]);
+  if (slim) return <div aria-live="polite">{first && <div className="notice panel bg-raised shadow-2xl"><i className={`size-2 rounded-full shrink-0 ${first.level === 'critical' ? 'bg-down' : first.level === 'warn' ? 'bg-warn' : 'bg-live'}`} /><p title={first.message}>{first.message}</p><span className="ml-auto shrink-0 text-xs text-ink3 whitespace-nowrap">{toasts.length > 1 && <a className="hover:text-ink" href="#/system">+{toasts.length - 1} more</a>}</span><button className="shrink-0 text-ink3 hover:text-ink" aria-label="Dismiss" onClick={() => { dismiss(first.id); }}><X size={15} /></button></div>}</div>;
   return <div aria-live="polite" className="fixed right-4 bottom-20 lg:bottom-4 z-50 flex flex-col gap-2 w-[min(360px,calc(100vw-2rem))]"><AnimatePresence>{toasts.map((t) => <motion.div key={t.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="panel bg-raised p-3 flex gap-3 shadow-2xl"><i className={`size-2 rounded-full mt-1.5 shrink-0 ${t.level === 'critical' ? 'bg-down' : t.level === 'warn' ? 'bg-warn' : 'bg-live'}`} /><div className="min-w-0"><p className="break-words">{t.message}</p><p className="text-ink3 text-xs mt-0.5">{ago(t.ts)}{t.mint && <> · <a className="text-live" href={`#/token/${t.mint}`}>Open token</a></>}</p></div><button className="ml-auto self-start text-ink3 hover:text-ink" aria-label="Dismiss" onClick={() => { dismiss(t.id); }}><X size={15} /></button></motion.div>)}</AnimatePresence></div>;
 }
 function TokenPrompt({ done }: { done: () => void }) {

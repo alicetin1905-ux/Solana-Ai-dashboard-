@@ -11,6 +11,8 @@ export interface Db extends Queryable {
   tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
   exec(sql: string): Promise<void>;
   close(): Promise<void>;
+  /** Consistent copy of the embedded database as a tar file. */
+  dump?(): Promise<Blob>;
 }
 
 /** The embedded database is a single-process store: a second process on the same files would corrupt it. */
@@ -63,6 +65,7 @@ export async function openDb(opts: { url?: string; dataDir?: string; /** Only on
     query: async <T extends Row>(sql: string, p?: unknown[]) => (await lite.query<T>(sql, p as any[])).rows,
     exec: async (sql) => { await lite.exec(sql); },
     close: async () => { await lite.close(); unlock(); },
+    dump: () => lite.dumpDataDir('none'),
     tx: (fn) => lite.transaction(async (t) => fn({ query: async <T extends Row>(sql: string, p?: unknown[]) => (await t.query<T>(sql, p as any[])).rows })),
   };
 }

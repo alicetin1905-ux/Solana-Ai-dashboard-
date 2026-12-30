@@ -19,6 +19,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint server shared web/src e2e",
     "backtest": "tsx server/src/backtest/cli.ts",
+    "backup": "node --import tsx server/src/db/backup.ts",
     "db:migrate": "tsx server/src/db/cli.ts"
   },
   "dependencies": {
