@@ -86,7 +86,7 @@ A free Jupiter key and a dedicated RPC URL are the two most useful upgrades. See
 
 ## Backups
 
-With the embedded database the lab copies itself once a day to `data/backups` and keeps the last seven. Each copy is opened and counted before it counts as a backup. The System page shows the last one; a failure appears as an alert. While the copy is read, other work waits: about a second for a small database, longer for a large one.
+With the embedded database the lab copies itself once a day to `data/backups` and keeps the last seven. Each copy is opened and counted before it counts as a backup. The System page shows the last one; a failure appears as an alert. Other work waits only while the files are copied, which is nearly instant on a Mac. It needs free disk space of three times the database plus 1 GB for a moment.
 
 ```bash
 npm run backup -- list

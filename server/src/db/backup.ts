@@ -1,14 +1,13 @@
-import { spawn } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, openAsBlob, readdirSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createGzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { PGlite } from '@electric-sql/pglite';
 import { env } from '../config/env.ts';
 import { type Db, lockDir } from './client.ts';
 
+const run = promisify(execFile);
 export const KEEP = 7;
 const NAME = /^lab-\d{4}-\d{2}-\d{2}T\d{4}\.tar\.gz$/;
 export interface BackupInfo { file: string; at: number; bytes: number }
@@ -19,10 +18,13 @@ export function listBackups(dir: string): BackupInfo[] {
   return existsSync(dir) ? readdirSync(dir).filter((f) => NAME.test(f)).map((f) => { const s = statSync(join(dir, f)); return { file: join(dir, f), at: s.mtimeMs, bytes: s.size }; }).sort((a, b) => b.file.localeCompare(a.file)) : [];
 }
 
-/** Opens a backup in memory and counts what matters. Throws when it cannot be read. */
+/** Unpacks a backup beside it and counts what matters, on disk rather than in memory. Throws when it cannot be read. */
 export async function checkBackup(file: string): Promise<{ accounts: number; positions: number; ledger: number }> {
-  const db = await PGlite.create({ loadDataDir: await openAsBlob(file) });
-  try { return (await db.query<{ accounts: number; positions: number; ledger: number }>('select (select count(*)::int from accounts) accounts, (select count(*)::int from positions) positions, (select count(*)::int from ledger) ledger')).rows[0]!; } finally { await db.close(); }
+  const dir = mkdtempSync(join(dirname(file), 'lab-check-'));
+  try {
+    await run('tar', ['-xzf', file, '-C', dir]); const db = await PGlite.create(dir);
+    try { return (await db.query<{ accounts: number; positions: number; ledger: number }>('select (select count(*)::int from accounts) accounts, (select count(*)::int from positions) positions, (select count(*)::int from ledger) ledger')).rows[0]!; } finally { await db.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 /** In a separate process, so its memory is given back at once. */
 const checkApart = (file: string) => new Promise<void>((ok, no) => {
@@ -30,19 +32,22 @@ const checkApart = (file: string) => new Promise<void>((ok, no) => {
   c.stderr.on('data', (x: Buffer) => { err = (err + x.toString()).slice(-500); }); c.on('error', no); c.on('close', (code) => { if (code === 0) ok(); else no(new Error(`The new backup could not be read back: ${err.trim()}`)); });
 });
 
+const folderSize = (dir: string): number => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).reduce((a, f) => a + (statSync(join(f.parentPath, f.name), { throwIfNoEntry: false })?.size ?? 0), 0) : 0);
+
 /**
  * Copies the running database, reads the copy back, and only then lets it replace the oldest one.
- * Queries wait while the files are read into memory; compressing and checking happen afterwards.
+ * Queries wait only while the files are copied; compressing and checking happen afterwards.
  */
 export async function makeBackup(db: Db, dir: string, now = Date.now(), check: (file: string) => Promise<unknown> = checkApart): Promise<BackupInfo> {
-  if (!db.dump) throw new Error('Backups cover the embedded database. Use pg_dump for a PostgreSQL server.');
-  mkdirSync(dir, { recursive: true }); for (const f of readdirSync(dir)) if (f.endsWith('.part') && NAME.test(f.slice(0, -5))) rmSync(join(dir, f)); // left by a crash
+  if (!db.copyTo) throw new Error('Backups cover the embedded database. Use pg_dump for a PostgreSQL server.');
+  mkdirSync(dir, { recursive: true }); for (const f of readdirSync(dir)) if ((f.endsWith('.part') && NAME.test(f.slice(0, -5))) || /^lab-(copy|check)-[A-Za-z0-9]{6}$/.test(f)) rmSync(join(dir, f), { recursive: true }); // left by a crash
   const file = join(dir, `lab-${new Date(now).toISOString().slice(0, 16).replace(':', '')}.tar.gz`); const tmp = `${file}.part`;
+  const copy = mkdtempSync(join(dir, 'lab-copy-'));
   try {
-    const raw = await db.dump(); const disk = statfsSync(dir); const free = disk.bavail * disk.bsize;
-    if (free < raw.size * 2) throw new Error(`Only ${Math.round(free / 1e6)} MB free on the backup disk`);
-    await pipeline(Readable.fromWeb(raw.stream() as never), createGzip(), createWriteStream(tmp)); await check(tmp); renameSync(tmp, file);
-  } catch (e) { rmSync(tmp, { force: true }); throw e; }
+    const size = folderSize(join(env.dataDir, 'pglite')); const disk = statfsSync(dir); const free = disk.bavail * disk.bsize;
+    if (free < size * 3 + 1e9) throw new Error(`Only ${Math.round(free / 1e6)} MB free on the backup disk`);
+    await db.copyTo(copy); await run('tar', ['-czf', tmp, '-C', copy, '.']); rmSync(copy, { recursive: true }); await check(tmp); renameSync(tmp, file);
+  } catch (e) { rmSync(tmp, { force: true }); throw e; } finally { rmSync(copy, { recursive: true, force: true }); }
   for (const old of listBackups(dir).slice(KEEP)) rmSync(old.file);
   return { file, at: statSync(file).mtimeMs, bytes: statSync(file).size };
 }
@@ -53,7 +58,7 @@ export async function restoreBackup(file: string, dataDir: string, now = Date.no
   mkdirSync(dataDir, { recursive: true }); const unlock = lockDir(dataDir); // refuses while the lab is running
   try {
     await checkBackup(file); const live = join(dataDir, 'pglite'); const next = `${live}-restoring`; rmSync(next, { recursive: true, force: true });
-    const db = await PGlite.create(next, { loadDataDir: await openAsBlob(file) }); await db.close();
+    mkdirSync(next); await run('tar', ['-xzf', file, '-C', next]);
     const aside = existsSync(live) ? `${live}-before-restore-${now}` : null; if (aside) renameSync(live, aside); renameSync(next, live); return aside;
   } finally { unlock(); }
 }

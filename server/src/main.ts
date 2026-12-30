@@ -53,7 +53,7 @@ const heldMints = [...new Set((await engine.live()).map((p) => p.mint))]; u.held
 log.info({ restored: await u.restore(heldMints), openPositions: heldMints.length }, 'state restored');
 
 const sup = new Supervisor((task, err) => { events.emit('warn', 'TASK_FAILED', `${task}: ${err}`, null, { task }, 300_000); });
-let backup: BackupInfo | null = db.dump ? listBackups(backupDir())[0] ?? null : null;
+let backup: BackupInfo | null = db.copyTo ? listBackups(backupDir())[0] ?? null : null;
 const status = (): SystemStatus => {
   const b = [...blockers()]; if (settings().killSwitch) b.unshift('Kill switch is on');
   return { backup: backup && { at: backup.at, bytes: backup.bytes }, startedAt, now: Date.now(), mode: 'PAPER', entriesAllowed: b.length === 0, entryBlockers: b, killSwitch: settings().killSwitch, database: db.kind, universe: u.tokens.size, work: { ...agents.work }, candidates: [...u.tokens.values()].filter((t) => t.signals.some((s) => s.triggered)).length, solUsd: u.solUsd, llm: { enabled: llm.enabled, calls: llm.calls }, sources: sources.map((s) => s.health()), tasks: sup.status(), market: pipeline.regime(), counters: { ...u.counters, ...pipeline.counters, reviewQueue: pipeline.queued } };
@@ -77,7 +77,7 @@ sup.add('evict', 30_000, async () => { u.evict(); }, 30_000);
 sup.add('equity', 60_000, async () => { for (const a of await engine.accounts()) { await engine.recordEquity(a.id); agents.did('reporting'); } }, 10_000);
 sup.add('learning', 3_600_000, () => learning.run(), 300_000);
 sup.add('daily reports', 1_800_000, async () => { await learning.dailyReports(); }, 600_000);
-if (db.dump) sup.add('backup', 1_800_000, async () => {
+if (db.copyTo) sup.add('backup', 1_800_000, async () => {
   if (backup && Date.now() - backup.at < 86_400_000) return;
   try { backup = await makeBackup(db, backupDir()); events.emit('info', 'BACKUP', `Backup made and read back: ${(backup.bytes / 1e6).toFixed(1)} MB`); }
   // Not thrown: a failed task is retried within a minute, and each attempt reads the whole database.

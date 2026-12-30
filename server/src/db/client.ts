@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { uptime } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -11,8 +11,8 @@ export interface Db extends Queryable {
   tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
   exec(sql: string): Promise<void>;
   close(): Promise<void>;
-  /** Consistent copy of the embedded database as a tar file. */
-  dump?(): Promise<Blob>;
+  /** Copies the files of the embedded database to a new folder, as they are between two queries. */
+  copyTo?(dir: string): Promise<void>;
 }
 
 /** The embedded database is a single-process store: a second process on the same files would corrupt it. */
@@ -65,7 +65,8 @@ export async function openDb(opts: { url?: string; dataDir?: string; /** Only on
     query: async <T extends Row>(sql: string, p?: unknown[]) => (await lite.query<T>(sql, p as any[])).rows,
     exec: async (sql) => { await lite.exec(sql); },
     close: async () => { await lite.close(); unlock(); },
-    dump: () => lite.dumpDataDir('none'),
+    // No query runs meanwhile, so the copy is what a power cut would leave: PostgreSQL recovers it on opening. APFS clones it instantly.
+    ...(opts.dataDir ? { copyTo: async (dir: string) => { await lite.exec('checkpoint'); await lite.runExclusive(async () => { cpSync(join(opts.dataDir!, 'pglite'), dir, { recursive: true, mode: constants.COPYFILE_FICLONE }); }); } } : {}),
     tx: (fn) => lite.transaction(async (t) => fn({ query: async <T extends Row>(sql: string, p?: unknown[]) => (await t.query<T>(sql, p as any[])).rows })),
   };
 }
