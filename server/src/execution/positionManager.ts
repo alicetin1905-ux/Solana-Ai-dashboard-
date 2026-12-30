@@ -13,7 +13,7 @@ import { buySellRatio, growthPct, volatility5m, volumeAcceleration, withdrawnPct
 import type { TokenState, Universe } from '../engines/universe.ts';
 import { bpsCut, txFee } from './fill.ts';
 import { isRecovered, type PaperEngine, type Pos, type SellPurpose } from './paperEngine.ts';
-import { planRecovery, recoveryStages, sizeRecoverySale, type SellQuoter } from './recovery.ts';
+import { planRecovery, recoveryStages, restStop, sizeRecoverySale, type SellQuoter } from './recovery.ts';
 import { decideRunner, hardExit, type HardExitInput, RUNNER_PROFILES } from './runner.ts';
 
 export type QuoteFn = (input: string, output: string, raw: bigint, bps: number, priority: number) => Promise<Quote | null>;
@@ -140,6 +140,8 @@ export class PositionManager {
     if (full === null) return;
     const mult = Number(full + p.recovered) / Number(p.cost); const held = (now - p.openedAt) / 60_000;
     if ((1 - mult) * 100 >= s.stopLossPct) { await this.sell(p, q.curve, p.held, 'exit', `Stop loss: exit value is ${fmt((1 - mult) * 100, 1)}% below cost`, false); return; }
+    const below = restStop(p.recoveryPolicy, { cost: Number(p.cost), recovered: Number(p.recovered), heldShare: Number(p.held) / Number(p.initialRaw), netFullExit: Number(full) });
+    if (below !== null) { await this.sell(p, q.curve, p.held, 'exit', `Profit protection: after the first sale, the rest fell ${fmt(below, 1)}% below what was paid`, false); return; }
     if (held >= s.maxHoldMinutes) { await this.sell(p, q.curve, p.held, 'exit', `No capital recovery within ${s.maxHoldMinutes} minutes`, false); return; }
     const plan = planRecovery({ costLamports: p.cost, recoveredLamports: p.recovered, netFullExitLamports: full, stages: recoveryStages(p.recoveryPolicy, { volatility5mPct: vol, exitability: exitSc, verdict: sec?.verdict ?? null }) });
     if (main) this.agents.state('recovery', 'Monitoring position', `${p.symbol}: ${plan.reason}`);

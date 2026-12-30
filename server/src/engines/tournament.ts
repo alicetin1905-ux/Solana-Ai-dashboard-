@@ -20,5 +20,6 @@ export const VARIANTS: Variant[] = [
   v('run-bold', 'Hybrid, wide runner', 'hybrid', 'balanced', 'aggressive', 'Isolates the aggressive runner'),
   v('alpha', 'Hybrid, alpha 55 or more', 'hybrid', 'balanced', 'balanced', 'Isolates a minimum alpha score of 55', { minAlpha: 55 }),
   v('first-slice', 'Hybrid, first sale at 1.2x', 'hybrid', 'early', 'balanced', 'Isolates taking 40% of the cost back at 1.2x'),
+  v('quick', 'Hybrid, quick profit', 'hybrid', 'quick', 'balanced', 'Isolates taking half the cost back at 1.25x and protecting the rest'),
   v('loss-pause', 'Hybrid, pause after losses', 'hybrid', 'balanced', 'balanced', 'Isolates an hour without buying after two quick losses', { lossPause: true }),
 ];

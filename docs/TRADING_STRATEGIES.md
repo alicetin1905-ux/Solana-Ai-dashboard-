@@ -26,6 +26,7 @@ The trigger is the **net exit value**, meaning what a full sale is quoted to pay
 | Policy | Trigger |
 |---|---|
 | Conservative | Half of the cost at 1.3x, all of it at 1.6x |
+| Quick | Half at 1.25x, the rest at 1.6x. After the first sale, the tokens still held are sold if they fall 5% below what was paid for them |
 | Balanced (default) | All of the cost at 2x |
 | Aggressive | All of the cost at 3x |
 | Adaptive | 1.4x to 3x, closer when volatility is high or exits are poor |
@@ -46,7 +47,7 @@ The distance widens with strong momentum and growing liquidity, and tightens whe
 
 ## Tournament
 
-Fifteen isolated paper accounts run beside the main one. The entry variants differ only in strategy; the others change only recovery, only the runner, or only one trial rule: a minimum alpha of 55, a first sale of 40% of the cost at 1.2x, or an hour without buying after two losses within an hour. Trial rules can refuse a trade, never allow one, and do not exist for the main account. Variants of the hybrid strategy show what the Hybrid account realized since they started, so a later start is compared fairly. No ranking is meaningful below 30 closed trades.
+Sixteen isolated paper accounts run beside the main one. The entry variants differ only in strategy; the others change only recovery, only the runner, or only one trial rule: a minimum alpha of 55, a first sale of 40% of the cost at 1.2x, or an hour without buying after two losses within an hour. Trial rules can refuse a trade, never allow one, and do not exist for the main account. Variants of the hybrid strategy show what the Hybrid account realized since they started, so a later start is compared fairly. No ranking is meaningful below 30 closed trades.
 
 ## Learning
 

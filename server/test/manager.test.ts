@@ -81,3 +81,16 @@ describe('mark speed', () => {
     const a = await step(); const b = await step(1500); expect(b.markAt).toBe(a.markAt); expect(b.mark).toBe(a.mark); const c = await step(5000); expect(c.markAt).toBeGreaterThan(a.markAt!);
   });
 });
+
+describe('quick recovery', () => {
+  const quick = async () => { await db.query(`update positions set recovery_policy = 'quick' where id = $1`, [id]); };
+  const sales = async () => (await db.query(`select purpose from orders where purpose like 'recovery%' and status = 'FILLED' order by id`)).length;
+  it('takes half back at 1.25x and sells the rest near cost instead of at the stop loss', async () => {
+    await quick(); pool.pump(1.4); const a = await step(); expect(a.state).toBe('RECOVERY_PARTIAL'); const got = Number(a.recovered) / Number(a.cost); expect(got).toBeGreaterThan(0.49); expect(got).toBeLessThan(0.53);
+    expect((await step()).held).toBe(a.held); expect(await sales()).toBe(1);
+    pool.pump(0.66); const b = await step(); expect(b.state).toBe('CLOSED'); expect(b.exitReason).toMatch(/Profit protection/); expect(b.realized).toBeGreaterThan(0n);
+  });
+  it('recovers all capital at 1.6x and lets the rest run', async () => { await quick(); pool.pump(1.4); await step(); pool.pump(1.35); const a = await step(); expect(a.state).toBe('RUNNER_ACTIVE'); expect(a.held).toBeGreaterThan(0n); pool.pump(1.8); expect((await step()).state).toBe('RUNNER_ACTIVE'); });
+  it('does not touch the normal stop loss before the first sale', async () => { await quick(); pool.pump(0.85); expect((await step()).state).toBe('OPEN_UNRECOVERED'); pool.pump(0.65); expect((await step()).exitReason).toMatch(/Stop loss/); });
+  it('leaves the other policies as they were', async () => { await db.query(`update positions set recovery_policy = 'conservative' where id = $1`, [id]); pool.pump(1.45); expect((await step()).state).toBe('RECOVERY_PARTIAL'); pool.pump(0.62); expect((await step()).state).toBe('RECOVERY_PARTIAL'); });
+});

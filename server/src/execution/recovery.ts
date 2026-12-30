@@ -8,6 +8,7 @@ export interface RecoveryStage { atMultiple: number; /** cumulative share of cos
 /** Multiples are measured on net exit value (what a full sell would really pay), never on the displayed price. */
 export function recoveryStages(policy: RecoveryPolicyId, m: { volatility5mPct: number | null; exitability: number | null; verdict: string | null }): RecoveryStage[] {
   switch (policy) {
+    case 'quick': return [{ atMultiple: 1.25, recoverPct: 50 }, { atMultiple: 1.6, recoverPct: 100 }];
     case 'conservative': return [{ atMultiple: 1.3, recoverPct: 50 }, { atMultiple: 1.6, recoverPct: 100 }];
     case 'early': return [{ atMultiple: 1.2, recoverPct: 40 }, { atMultiple: 2, recoverPct: 100 }]; // tournament only, not a setting
     case 'balanced': return [{ atMultiple: 2, recoverPct: 100 }];
@@ -23,6 +24,14 @@ export function recoveryStages(policy: RecoveryPolicyId, m: { volatility5mPct: n
   }
 }
 
+/** Quick only: once a first part is sold at a profit, the tokens still held may lose at most this share of what they cost. */
+export const QUICK_REST_STOP_PCT = 5;
+/** How far the tokens still held are below their own share of the cost, when that is a reason to sell them; otherwise null. */
+export function restStop(policy: RecoveryPolicyId, i: { cost: number; recovered: number; heldShare: number; netFullExit: number }): number | null {
+  if (policy !== 'quick' || i.recovered <= 0 || i.heldShare <= 0) return null;
+  const below = (1 - i.netFullExit / (i.cost * i.heldShare)) * 100; return below >= QUICK_REST_STOP_PCT ? below : null;
+}
+
 export interface RecoveryPlan { action: 'NONE' | 'SELL'; stage: number; targetLamports: bigint; reason: string }
 
 /** Decides whether a stage is due and how many net lamports it still has to bring in. */
@@ -36,7 +45,8 @@ export function planRecovery(i: { costLamports: bigint; recoveredLamports: bigin
   if (!due) return none(`Net value ${multiple.toFixed(2)}x is below the ${i.stages[0]!.atMultiple}x trigger`);
   const d = due as { s: RecoveryStage; idx: number };
   const want = (i.costLamports * BigInt(Math.round(d.s.recoverPct * 100))) / 10_000n - i.recoveredLamports;
-  if (want <= 0n) return none(`Stage ${d.idx + 1} already completed`);
+  // A few lamports short of a partial stage is not worth another sale and its fee.
+  if (want <= (d.s.recoverPct < 100 ? i.costLamports / 100n : 0n)) return none(`Stage ${d.idx + 1} already completed`);
   return { action: 'SELL', stage: d.idx, targetLamports: want, reason: `Net value reached ${multiple.toFixed(2)}x (trigger ${d.s.atMultiple}x): recover ${d.s.recoverPct}% of cost` };
 }
 

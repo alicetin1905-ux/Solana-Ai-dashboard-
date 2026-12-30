@@ -13,7 +13,7 @@ if (v.help) {
   --mode      recorded | price_only
   --hours     how far back to go
   --strategy  all | early_launch | momentum_breakout | first_pullback | smart_money | resurrection | hybrid
-  --recovery  conservative | balanced | aggressive | adaptive
+  --recovery  quick | conservative | balanced | aggressive | adaptive
   --runner    conservative | balanced | aggressive
   --tokens    maximum number of tokens
 The embedded database can be used by one process at a time: stop the server first, or use PostgreSQL.`);

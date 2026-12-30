@@ -47,7 +47,7 @@ export const SETTING_DEFS = [
   n('weightSmartMoney', 'Strategy weights', 'Hybrid weight: Smart Money', 1, 0, 5, 'x', 'Influence on the hybrid score.'),
   n('weightResurrection', 'Strategy weights', 'Hybrid weight: Resurrection', 0.8, 0, 5, 'x', 'Influence on the hybrid score.'),
   n('minStrategyScore', 'Strategies', 'Min strategy score', 65, 0, 100, '/100', 'A strategy must reach this score as well as its trigger.'),
-  s('recoveryPolicy', 'Capital recovery', 'Recovery policy', 'balanced', ['conservative', 'balanced', 'aggressive', 'adaptive'], 'When to sell just enough tokens to get the original SOL back. Conservative starts at 1.3x in two steps, balanced at 2x, aggressive at 3x, adaptive between 1.4x and 3x depending on volatility and exitability.'),
+  s('recoveryPolicy', 'Capital recovery', 'Recovery policy', 'balanced', ['quick', 'conservative', 'balanced', 'aggressive', 'adaptive'], 'When to sell just enough tokens to get the original SOL back. Quick takes half at 1.25x and the other half at 1.6x, and after the first sale sells the rest if it falls 5% below what was paid. Conservative starts at 1.3x in two steps, balanced at 2x, aggressive at 3x, adaptive between 1.4x and 3x depending on volatility and exitability.'),
   s('runnerProfile', 'Runner', 'Runner profile', 'balanced', ['conservative', 'balanced', 'aggressive'], 'How much room the remaining tokens get after the capital is recovered. There is never a profit cap.'),
   n('runnerTrailScale', 'Runner', 'Trailing width multiplier', 1, 0.3, 3, 'x', 'Scales the volatility-based trailing distance of every runner profile.'),
   n('stopLossPct', 'Exits', 'Stop loss before recovery', 35, 5, 95, '%', 'Exit when the quoted exit value falls this far below cost and capital has not been recovered.', true),
@@ -75,7 +75,7 @@ export interface Settings {
   securityTtlSec: number; minExitabilityScore: number; maxRoundTripLossPct: number; strategyEarlyLaunch: boolean;
   strategyMomentum: boolean; strategyPullback: boolean; strategySmartMoney: boolean; strategyResurrection: boolean;
   strategyHybrid: boolean; weightEarlyLaunch: number; weightMomentum: number; weightPullback: number; weightSmartMoney: number;
-  weightResurrection: number; minStrategyScore: number; recoveryPolicy: 'conservative' | 'balanced' | 'aggressive' | 'adaptive';
+  weightResurrection: number; minStrategyScore: number; recoveryPolicy: 'quick' | 'conservative' | 'balanced' | 'aggressive' | 'adaptive';
   runnerProfile: 'conservative' | 'balanced' | 'aggressive'; runnerTrailScale: number; stopLossPct: number; maxHoldMinutes: number;
   maxRunnerHours: number; liquidityCollapsePct: number; slippageToleranceBps: number; extraSlippageBps: number; latencyMs: number;
   baseFeeSol: number; priorityFeeSol: number; ataRentSol: number; txFailurePct: number; maxQuoteAgeMs: number; maxDataAgeSec: number;
