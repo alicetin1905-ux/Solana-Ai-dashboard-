@@ -31,4 +31,10 @@ describe('security engine', () => {
     expect(assessExtension('permanentDelegate', { delegate: WALLET }).severity).toBe('critical'); expect(assessExtension('permanentDelegate', { delegate: null }).status).toBe('ok'); expect(assessExtension('transferHook', { programId: MINT }).status).toBe('fail');
     expect(assessExtension('transferFeeConfig', { newerTransferFee: { transferFeeBasisPoints: 5000 } }).severity).toBe('critical'); expect(assessExtension('metadataPointer').status).toBe('ok'); expect(assessExtension('somethingNew').status).toBe('warn');
   });
+  it('does not trust a huge value with almost nothing in the pool and nobody behind it', () => {
+    const v = (liquidityUsd: number, mcapUsd: number, hasSocials: boolean) => evaluateSecurity(secInput({ hasSocials, frame: frame({ liquidityUsd, mcapUsd }), history: [frame({ liquidityUsd, mcapUsd })] })); const id = (r: ReturnType<typeof v>) => r.checks.find((c) => c.id === 'mcap_support')!.status;
+    // Observed on 30 and 31 December 2026: DOF lost 86% in one step, the others were built the same way.
+    for (const [l, m] of [[425_087, 42_824_919], [1_642_520, 645_223_910], [2_969_440, 2_119_639_396], [1_032_863, 254_433_826]] as const) { const r = v(l, m, false); expect(r.verdict).toBe('CAUTION'); expect(id(r)).toBe('fail'); }
+    expect(id(v(425_087, 42_824_919, true))).toBe('warn'); expect(v(76_579, 1_304_427, false).verdict).toBe('PASS'); expect(v(102_676, 1_465_920, false).verdict).toBe('PASS');
+  });
 });

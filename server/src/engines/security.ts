@@ -110,7 +110,8 @@ export function evaluateSecurity(i: SecurityInput): SecurityReport {
   }
   if (liq !== null && f?.mcapUsd) {
     const r = liq / f.mcapUsd * 100;
-    add('mcap_support', 'Liquidity behind market cap', r < 1.5 ? warn('high', `Liquidity is ${fmt(r)}% of market cap: the valuation cannot be realised`, 15) : r < 4 ? warn('low', `Liquidity is ${fmt(r)}% of market cap`, 5) : ok(`Liquidity is ${fmt(r)}% of market cap`), 'derived', MK, f.ts);
+    // A huge value nobody stands behind: most of the supply sits outside the pool, and one sale can empty it. A stop loss cannot help then.
+    add('mcap_support', 'Liquidity behind market cap', r < 1.5 && !i.hasSocials ? fail('high', `Liquidity is only ${fmt(r)}% of market cap and nobody publishes a website or social link: the valuation looks made up`, 35) : r < 1.5 ? warn('high', `Liquidity is ${fmt(r)}% of market cap: the valuation cannot be realised`, 15) : r < 4 ? warn('low', `Liquidity is ${fmt(r)}% of market cap`, 5) : ok(`Liquidity is ${fmt(r)}% of market cap`), 'derived', MK, f.ts);
   }
 
   // --- sellability

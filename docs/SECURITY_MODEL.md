@@ -17,6 +17,7 @@ Each check carries its evidence type: **verified** (read on-chain), **reported**
 ## Checks
 
 - **Critical failures:** active mint or freeze authority; unknown token program; permanent delegate, active transfer hook, pausable, frozen-by-default or non-transferable extensions; transfer fee of 10 % or more; known rug; one wallet above 40 % or the top ten above 70 %; liquidity under $3,000; 45 % of liquidity withdrawn within 30 minutes; **under 50 % of liquidity locked on a token under 7 days old**; no sell route; 35 % round-trip loss; many buys and no sells.
+- **Never PASS:** liquidity below 1.5% of the market cap while no website or social link is published. Such a value looks made up, and one sale can empty the pool before a stop loss acts.
 - **Lower the score:** mutable metadata, missing links, moderate concentration, creator allocation, insider clusters, unlocked liquidity on older tokens, concentrated positions, thin support for the market cap, wash-trading pattern, creator history, launch bundles.
 
 **Earlier collapses are remembered.** When a token this lab watched loses its liquidity, is marked as rugged or becomes unsellable, its creator, reported insiders and wallets supplied by the creator are stored. A new token from the same creator can no longer get PASS; linked wallets lower the score. A match is a warning, not proof of intent. Ordinary large holders are not stored, because bots hold a bit of everything.
