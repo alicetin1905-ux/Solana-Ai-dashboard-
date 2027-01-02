@@ -4,7 +4,7 @@ import { clamp, LAMPORTS, mean, median } from '../core/util.ts';
 import { type Curve, curveIn, curveOut, exitScore, LADDER_SIZES } from '../engines/exitModel.ts';
 import { buySellRatio, classifyLifecycle, growthPct, volatility5m, volumeAcceleration, withdrawnPct } from '../engines/market.ts';
 import { evaluateRisk } from '../engines/risk.ts';
-import { planRecovery, recoveryStages, restStop } from '../execution/recovery.ts';
+import { planRecovery, recoveryStages, restStop, takeAll } from '../execution/recovery.ts';
 import { decideRunner, hardExit, type HardExitInput, RUNNER_PROFILES } from '../execution/runner.ts';
 import { evaluateAll, strategyEnabled } from '../strategies/index.ts';
 
@@ -85,6 +85,7 @@ export async function runBacktest(series: Series[], cfg: BacktestConfig, onYield
         if (d.action !== 'HOLD') order(d.action === 'EXIT' ? o.held : o.held * d.fraction, d.action === 'EXIT' ? 'exit' : 'reduce', d.reason, d.rug);
       } else if (hx) order(o.held, 'exit', hx.reason, hx.rug);
       else if ((1 - (full + o.recovered) / o.cost) * 100 >= s.stopLossPct) order(o.held, 'exit', 'Stop loss');
+      else if (takeAll(s.recoveryPolicy, (full + o.recovered) / o.cost)) order(o.held, 'exit', 'Small win');
       else if (restStop(s.recoveryPolicy, { cost: o.cost, recovered: o.recovered, heldShare: o.held / o.tokens, netFullExit: full }) !== null) order(o.held, 'exit', 'Profit protection');
       else if (now - o.openedAt >= s.maxHoldMinutes * 60_000) order(o.held, 'exit', 'Maximum hold without recovery');
       else if (c) {

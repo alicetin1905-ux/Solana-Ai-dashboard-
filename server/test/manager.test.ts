@@ -82,6 +82,15 @@ describe('mark speed', () => {
   });
 });
 
+describe('small win', () => {
+  const small = async () => { await db.query(`update positions set recovery_policy = 'small' where id = $1`, [id]); };
+  it('sells everything at once from 1.12x and keeps the profit', async () => {
+    await small(); pool.pump(1.08); expect((await step()).state).toBe('OPEN_UNRECOVERED'); pool.pump(1.12); const a = await step(); expect(a.state).toBe('CLOSED'); expect(a.held).toBe(0n); expect(a.exitReason).toMatch(/^Small win/); expect(Number(a.realized) / Number(a.cost)).toBeGreaterThan(0.1);
+    expect((await db.query(`select purpose from orders where position_id = $1 and side = 'sell'`, [id])).map((x) => x.purpose)).toHaveLength(1);
+  });
+  it('keeps the normal stop loss', async () => { await small(); pool.pump(0.65); expect((await step()).exitReason).toMatch(/Stop loss/); });
+});
+
 describe('quick recovery', () => {
   const quick = async () => { await db.query(`update positions set recovery_policy = 'quick' where id = $1`, [id]); };
   const sales = async () => (await db.query(`select purpose from orders where purpose like 'recovery%' and status = 'FILLED' order by id`)).length;

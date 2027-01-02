@@ -46,7 +46,7 @@ export class Notifier {
 /** Symbols are chosen by whoever made the coin: keep them short and free of links and control characters. */
 const coin = (x: unknown) => String(x ?? '').replace(/[^\p{L}\p{N}$_-]/gu, '').slice(0, 14) || 'A coin';
 const amount = (x: unknown) => { const n = Number(x); return `${n > 0 ? '+' : ''}${n.toFixed(3)} SOL`; };
-const WHY: [RegExp, string][] = [[/^Stop loss/, 'Stop loss'], [/^Profit protection/, 'Rest sold near cost, after an earlier sale'], [/^No capital recovery/, 'Time limit reached'], [/from its peak, trailing/, 'Fell back from its peak'], [/^Closed manually/, 'Closed by hand'], [/liquidity|sell route|rug/i, 'Liquidity was pulled or nobody buys any more'], [/^Security veto/, 'Failed a security check'], [/^Creator/, 'The creator sold']];
+const WHY: [RegExp, string][] = [[/^Stop loss/, 'Stop loss'], [/^Small win/, 'Small win taken'], [/^Profit protection/, 'Rest sold near cost, after an earlier sale'], [/^No capital recovery/, 'Time limit reached'], [/from its peak, trailing/, 'Fell back from its peak'], [/^Closed manually/, 'Closed by hand'], [/liquidity|sell route|rug/i, 'Liquidity was pulled or nobody buys any more'], [/^Security veto/, 'Failed a security check'], [/^Creator/, 'The creator sold']];
 
 /** The few events worth a message. Everything else stays in the dashboard. */
 export function phoneMessage(e: Pick<SystemEvent, 'type' | 'data'>): PhoneMessage | null {

@@ -8,7 +8,7 @@ import { type BacktestResult, runBacktest } from './engine.ts';
 
 export const backtestRequest = z.strictObject({
   name: z.string().trim().min(1).max(120).default('Backtest'), mode: z.enum(['recorded', 'price_only']).default('recorded'), hours: z.number().min(0.1).max(24 * 90).default(24),
-  strategy: z.enum(['all', 'early_launch', 'momentum_breakout', 'first_pullback', 'smart_money', 'resurrection', 'hybrid']).default('all'), recovery: z.enum(['quick', 'conservative', 'balanced', 'aggressive', 'adaptive']).default('balanced'), runner: z.enum(['conservative', 'balanced', 'aggressive']).default('balanced'),
+  strategy: z.enum(['all', 'early_launch', 'momentum_breakout', 'first_pullback', 'smart_money', 'resurrection', 'hybrid']).default('all'), recovery: z.enum(['small', 'quick', 'conservative', 'balanced', 'aggressive', 'adaptive']).default('balanced'), runner: z.enum(['conservative', 'balanced', 'aggressive']).default('balanced'),
   maxTokens: z.number().int().min(1).max(1000).default(150), assumedLiquidityUsd: z.number().min(1000).max(10_000_000).default(30_000), poolFeePct: z.number().min(0).max(10).default(1), overrides: settingsPatchSchema.default({}),
 });
 export type BacktestRequest = z.infer<typeof backtestRequest>;
