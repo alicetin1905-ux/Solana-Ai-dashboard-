@@ -15,6 +15,7 @@ import { bus } from './core/bus.ts';
 import { EventLog } from './core/events.ts';
 import { QueueTimeoutError } from './core/limiter.ts';
 import { log } from './core/log.ts';
+import { milestone } from './core/milestone.ts';
 import { Notifier, pauseNotice, phoneMessage } from './core/notify.ts';
 import { SettingsStore } from './core/settingsStore.ts';
 import { Supervisor } from './core/supervisor.ts';
@@ -84,6 +85,7 @@ if (db.copyTo) sup.add('backup', 1_800_000, async () => {
   // Not thrown: a failed task is retried within a minute, and each attempt reads the whole database.
   catch (e) { events.emit(backup && Date.now() - backup.at < 2 * 86_400_000 ? 'warn' : 'critical', 'BACKUP_FAILED', `Backup failed: ${errMsg(e)}`, null, null, 21_600_000); }
 }, 240_000);
+sup.add('trade milestone', 60_000, async () => { const m = await milestone(db, MAIN, await engine.portfolio(MAIN)); if (m) events.emit('info', 'TRADE_MILESTONE', `${m.closed} trades closed: ${m.wins} won, ${m.closed - m.wins} lost`, null, m); }, 120_000);
 const paused = pauseNotice(); sup.add('phone messages', 60_000, async () => { phone.push(paused(blockers())); }, 120_000);
 sup.add('retention', 3_600_000, async () => {
   const cut = Date.now() - settings().snapshotRetentionDays * 86_400_000;

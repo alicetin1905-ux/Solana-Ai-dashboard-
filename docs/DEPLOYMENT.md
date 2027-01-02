@@ -44,14 +44,14 @@ Every device in that network can then use the whole dashboard, settings included
 
 ## Messages on your phone
 
-The lab can send a message when it buys, sells, stops working, runs again, or has had to pause buying for ten minutes. It uses [ntfy](https://ntfy.sh), a free app that needs no account.
+The lab can send a message when it buys, sells, stops working, runs again, or has had to pause buying for ten minutes, and after every 30 closed trades with the result so far. It uses [ntfy](https://ntfy.sh), a free app that needs no account.
 
 1. Run `npm run notify -- setup`. It adds a secret channel name to `.env`.
 2. Restart the lab: `npm run service -- restart`.
 3. Install the ntfy app. On the System page of the dashboard, choose “Show channel name” and subscribe to that name in the app.
 4. Choose “Send a test”.
 
-Only the coin's symbol, the amount and the result are sent, never addresses, balances or keys. Messages pass through the ntfy server, which keeps them for some hours, and anyone who knows the channel name can read them. To change it, remove the `NTFY_TOPIC` line and repeat the steps. `NTFY_URL` can point to your own ntfy server.
+Only the coin's symbol, the amount, the result and the number of trades won and lost are sent, never addresses, balances or keys. Messages pass through the ntfy server, which keeps them for some hours, and anyone who knows the channel name can read them. To change it, remove the `NTFY_TOPIC` line and repeat the steps. `NTFY_URL` can point to your own ntfy server.
 
 Messages about a stopped lab come from the service that restarts it. When the whole computer is off or has no internet, nothing can be sent; messages from the last six hours follow once the connection is back, unless the lab was restarted meanwhile.
 

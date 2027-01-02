@@ -59,6 +59,7 @@ export function phoneMessage(e: Pick<SystemEvent, 'type' | 'data'>): PhoneMessag
       const pnl = Number(d.pnl); const why = WHY.find(([r]) => r.test(String(d.reason ?? '')))?.[1] ?? 'Sold'; const known = d.pnl != null && Number.isFinite(pnl);
       return { title: known ? `${c} closed: ${amount(pnl)}` : `${c} closed`, body: `${why}${known && d.pct != null ? `, ${Number(d.pct) > 0 ? '+' : ''}${Number(d.pct).toFixed(0)}%` : ''}. Paper trade`, priority: known && pnl < 0 ? 4 : 3, tag: known && pnl > 0 ? 'white_check_mark' : 'small_red_triangle_down' };
     }
+    case 'TRADE_MILESTONE': { const n = Number(d.closed); const w = Number(d.wins); return { title: `${n} trades closed: ${amount(d.pnl)}`, body: `${w} won, ${n - w} lost. Time to review the rules. Paper trades`, priority: 4, tag: 'bar_chart' }; }
     case 'BACKUP_FAILED': return { title: 'Backup failed', body: 'Open the System page for details', tag: 'warning' };
     default: return null;
   }
