@@ -6,9 +6,9 @@ import { type Curve, curveIn } from '../engines/exitModel.ts';
 export interface RecoveryStage { atMultiple: number; /** cumulative share of cost to have recovered after this stage */ recoverPct: number }
 
 /** Multiples are measured on net exit value (what a full sell would really pay), never on the displayed price. */
-export function recoveryStages(policy: RecoveryPolicyId, m: { volatility5mPct: number | null; exitability: number | null; verdict: string | null }): RecoveryStage[] {
+export function recoveryStages(policy: RecoveryPolicyId, m: { volatility5mPct: number | null; exitability: number | null; verdict: string | null }, smallWinPct = 13): RecoveryStage[] {
   switch (policy) {
-    case 'small': return [{ atMultiple: SMALL_WIN_AT, recoverPct: 100 }]; // sold in one go, see takeAll
+    case 'small': return [{ atMultiple: 1 + smallWinPct / 100, recoverPct: 100 }]; // sold in one go, see takeAll
     case 'quick': return [{ atMultiple: 1.25, recoverPct: 50 }, { atMultiple: 1.6, recoverPct: 100 }];
     case 'conservative': return [{ atMultiple: 1.3, recoverPct: 50 }, { atMultiple: 1.6, recoverPct: 100 }];
     case 'early': return [{ atMultiple: 1.2, recoverPct: 40 }, { atMultiple: 2, recoverPct: 100 }]; // tournament only, not a setting
@@ -25,9 +25,8 @@ export function recoveryStages(policy: RecoveryPolicyId, m: { volatility5mPct: n
   }
 }
 
-/** Small win only: the whole position is sold once a full sale would really pay this multiple of the cost. Nothing is left to run. */
-export const SMALL_WIN_AT = 1.12;
-export const takeAll = (policy: RecoveryPolicyId, multiple: number): boolean => policy === 'small' && multiple >= SMALL_WIN_AT;
+/** Small win only: the whole position is sold once a full sale would really pay this much more than the cost. Nothing is left to run. */
+export const takeAll = (policy: RecoveryPolicyId, multiple: number, smallWinPct: number): boolean => policy === 'small' && (multiple - 1) * 100 >= smallWinPct;
 
 /** Quick only: once a first part is sold at a profit, the tokens still held may lose at most this share of what they cost. */
 export const QUICK_REST_STOP_PCT = 5;

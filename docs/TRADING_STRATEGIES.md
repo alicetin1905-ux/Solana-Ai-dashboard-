@@ -26,7 +26,7 @@ The trigger is the **net exit value**, meaning what a full sale is quoted to pay
 | Policy | Trigger |
 |---|---|
 | Conservative | Half of the cost at 1.3x, all of it at 1.6x |
-| Small | Everything at once when a full sale would pay 1.12x the cost. Nothing is left to run |
+| Small | Everything at once when a full sale would pay the small win target more than the cost (13% unless changed in Settings). Nothing is left to run |
 | Quick | Half at 1.25x, the rest at 1.6x. After the first sale, the tokens still held are sold if they fall 5% below what was paid for them |
 | Balanced (default) | All of the cost at 2x |
 | Aggressive | All of the cost at 3x |

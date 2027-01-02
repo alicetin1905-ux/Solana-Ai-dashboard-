@@ -85,11 +85,11 @@ export async function runBacktest(series: Series[], cfg: BacktestConfig, onYield
         if (d.action !== 'HOLD') order(d.action === 'EXIT' ? o.held : o.held * d.fraction, d.action === 'EXIT' ? 'exit' : 'reduce', d.reason, d.rug);
       } else if (hx) order(o.held, 'exit', hx.reason, hx.rug);
       else if ((1 - (full + o.recovered) / o.cost) * 100 >= s.stopLossPct) order(o.held, 'exit', 'Stop loss');
-      else if (takeAll(s.recoveryPolicy, (full + o.recovered) / o.cost)) order(o.held, 'exit', 'Small win');
+      else if (takeAll(s.recoveryPolicy, (full + o.recovered) / o.cost, s.smallWinPct)) order(o.held, 'exit', 'Small win');
       else if (restStop(s.recoveryPolicy, { cost: o.cost, recovered: o.recovered, heldShare: o.held / o.tokens, netFullExit: full }) !== null) order(o.held, 'exit', 'Profit protection');
       else if (now - o.openedAt >= s.maxHoldMinutes * 60_000) order(o.held, 'exit', 'Maximum hold without recovery');
       else if (c) {
-        const L = (v: number) => BigInt(Math.round(v * LAMPORTS)); const plan = planRecovery({ costLamports: L(o.cost), recoveredLamports: L(o.recovered), netFullExitLamports: L(Math.max(0, full)), stages: recoveryStages(s.recoveryPolicy, { volatility5mPct: volatility5m(h, now), exitability: null, verdict: sec?.verdict ?? null }) });
+        const L = (v: number) => BigInt(Math.round(v * LAMPORTS)); const plan = planRecovery({ costLamports: L(o.cost), recoveredLamports: L(o.recovered), netFullExitLamports: L(Math.max(0, full)), stages: recoveryStages(s.recoveryPolicy, { volatility5mPct: volatility5m(h, now), exitability: null, verdict: sec?.verdict ?? null }, s.smallWinPct) });
         if (plan.action === 'SELL') { const q = curveIn(c, (Number(plan.targetLamports) / LAMPORTS * 1.01 + fee) / hc); if (q !== null && q < o.held) order(q, 'recovery', plan.reason); }
       }
     } else if (!pend.has(ev.si) && ev.fi >= 3 && f.priceUsd) {
