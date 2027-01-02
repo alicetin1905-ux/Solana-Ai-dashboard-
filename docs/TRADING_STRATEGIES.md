@@ -48,7 +48,7 @@ The distance widens with strong momentum and growing liquidity, and tightens whe
 
 ## Tournament
 
-Sixteen isolated paper accounts run beside the main one. The entry variants differ only in strategy; the others change only recovery, only the runner, or only one trial rule: a minimum alpha of 55, a first sale of 40% of the cost at 1.2x, or an hour without buying after two losses within an hour. Trial rules can refuse a trade, never allow one, and do not exist for the main account. Variants of the hybrid strategy show what the Hybrid account realized since they started, so a later start is compared fairly. No ranking is meaningful below 30 closed trades.
+Nineteen isolated paper accounts run beside the main one. The entry variants differ only in strategy; the others change only recovery, only the runner, or only one trial rule: a minimum alpha of 55, a first sale of 40% of the cost at 1.2x, or an hour without buying after two losses within an hour. Three accounts follow the small-win rules and change one part each: a 10% target, a liquidity limit of $90,000, or only Resurrection signals. Trial rules do not exist for the main account and never change a security check. Variants of the hybrid strategy show what the Hybrid account realized since they started, so a later start is compared fairly. No ranking is meaningful below 30 closed trades.
 
 ## Learning
 

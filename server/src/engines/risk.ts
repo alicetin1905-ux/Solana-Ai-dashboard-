@@ -3,7 +3,7 @@ import type { Settings } from '../config/settings.ts';
 import { fmt } from '../core/util.ts';
 
 /** Extra entry rules that only tournament accounts can have. They can refuse a trade, never allow one. */
-export interface TrialRules { minAlpha?: number; lossPause?: boolean }
+export interface TrialRules { minAlpha?: number; lossPause?: boolean; /** instead of the setting with the same name */ minLiquidityUsd?: number; smallWinPct?: number }
 const HOUR = 3_600_000;
 /** Two stop losses or rugs in a row within an hour stop buying for an hour after the second. Newest trade first. */
 export const lossPauseUntil = (last: { closed_at: number; loss: boolean }[]): number | null => (last.length === 2 && last.every((x) => x.loss) && last[0]!.closed_at - last[1]!.closed_at <= HOUR ? last[0]!.closed_at + HOUR : null);
@@ -39,7 +39,8 @@ export function evaluateRisk(i: RiskInput): { approved: boolean; gates: Gate[] }
 
   const f = i.frame; const dataAge = f ? (i.now - f.ts) / 1000 : Infinity;
   add('market', 'DATA_FRESH', `Market data under ${s.maxDataAgeSec} s old`, dataAge <= s.maxDataAgeSec, Number.isFinite(dataAge) ? `${fmt(dataAge, 0)} s` : 'none');
-  add('market', 'LIQUIDITY', `Liquidity at least $${fmt(s.minLiquidityUsd, 0)}`, (f?.liquidityUsd ?? -1) >= s.minLiquidityUsd, f?.liquidityUsd == null ? 'unknown' : `$${fmt(f.liquidityUsd, 0)}`);
+  const minLiq = i.rules?.minLiquidityUsd ?? s.minLiquidityUsd;
+  add('market', 'LIQUIDITY', `Liquidity at least $${fmt(minLiq, 0)}`, (f?.liquidityUsd ?? -1) >= minLiq, f?.liquidityUsd == null ? 'unknown' : `$${fmt(f.liquidityUsd, 0)}`);
   add('market', 'VOLUME', `5m volume at least $${fmt(s.minVolume5mUsd, 0)}`, (f?.vol5m ?? -1) >= s.minVolume5mUsd, f?.vol5m == null ? 'unknown' : `$${fmt(f.vol5m, 0)}`);
   add('market', 'MIN_AGE', `Age at least ${s.minAgeMin} min`, i.ageMs !== null && i.ageMs >= s.minAgeMin * 60_000, i.ageMs === null ? 'unknown' : `${fmt(i.ageMs / 60_000, 0)} min`);
   add('market', 'MAX_AGE', `Age at most ${s.maxAgeHours} h`, i.strategy === 'resurrection' || (i.ageMs !== null && i.ageMs <= s.maxAgeHours * 3_600_000), i.strategy === 'resurrection' ? 'not applied to resurrection' : i.ageMs === null ? 'unknown' : `${fmt(i.ageMs / 3_600_000)} h`);

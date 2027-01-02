@@ -1,3 +1,4 @@
+import { lowestLiquidity } from './tournament.ts';
 import type { StrategyId, StrategySignal } from '../../../shared/types.ts';
 import { jupiter, quote } from '../adapters/jupiter.ts';
 import type { Llm } from '../agents/llm.ts';
@@ -33,7 +34,7 @@ export class Pipeline {
     t.signals = evaluateAll({ now, frame: f, history: t.frames, ageMs: age, poolAgeMs: m.poolCreatedAt === null ? null : now - m.poolCreatedAt, lifecycle: life, security: t.security, creator: t.creator, exit: t.exit, smart: t.smart }, s);
     t.categories = categorize({ lifecycle: life, frame: f, alpha: t.alpha.score, verdict: t.security?.verdict ?? null, smartBuyers: t.smart.independentBuyers, trending: now - t.trendingAt < 600_000, ageMs: age, breakout: localHighBreak(t.frames, now) });
 
-    const base = (f.liquidityUsd ?? 0) >= s.minLiquidityUsd && (f.vol5m ?? 0) >= s.minVolume5mUsd && age !== null && age >= s.minAgeMin * 60_000 * 0.6;
+    const base = (f.liquidityUsd ?? 0) >= lowestLiquidity(s) && (f.vol5m ?? 0) >= s.minVolume5mUsd && age !== null && age >= s.minAgeMin * 60_000 * 0.6;
     if (!base) return;
     this.agents.did('entry'); // an eligible token was checked for a trigger
     const best = Math.max(...t.signals.map((x) => x.score)); const trig = t.signals.some((x) => x.triggered);
@@ -73,7 +74,7 @@ export class Pipeline {
       const s = this.settings(); const m = t.meta; const trig = t.signals.filter((x) => x.triggered && strategyEnabled(s, x.strategy)).sort((a, b) => b.score - a.score || (a.strategy === 'hybrid' ? 1 : -1)); if (!trig.length || m.decimals === null) return;
       const accounts = (await this.engine.accounts()).filter((a) => a.kind === 'main' || (a.kind === 'tournament' && s.tournamentEnabled)); const plans: { a: AccountRow; sig: StrategySignal; gates: Gate[] }[] = [];
       for (const a of accounts) {
-        const sig = a.kind === 'main' ? trig[0]! : t.signals.find((x) => x.strategy === a.config.strategy && x.triggered); if (!sig) continue;
+        const sig = a.kind === 'main' || !a.config.strategy ? trig[0]! : t.signals.find((x) => x.strategy === a.config.strategy && x.triggered); if (!sig) continue;
         const risk = evaluateRisk({ rules: a.config.rules, alpha: t.alpha?.score ?? null, now: Date.now(), settings: s, strategy: sig.strategy, signal: sig, security: t.security, exit: t.exit, frame: t.frames.at(-1) ?? null, ageMs: this.u.ageMs(t), sizeSol: s.entrySizeSol, account: await this.engine.riskState(a.id, m.mint, m.creator), system: { degradedCritical: this.blockers(), killSwitch: s.killSwitch } });
         this.agents.did('risk'); if (a.kind === 'main') await this.logDecision(t, sig, risk.approved, risk.gates);
         if (risk.approved) plans.push({ a, sig, gates: risk.gates });

@@ -88,6 +88,10 @@ describe('small win', () => {
     await small(); pool.pump(1.08); expect((await step()).state).toBe('OPEN_UNRECOVERED'); pool.pump(1.12); const a = await step(); expect(a.state).toBe('CLOSED'); expect(a.held).toBe(0n); expect(a.exitReason).toMatch(/^Small win/); expect(Number(a.realized) / Number(a.cost)).toBeGreaterThan(0.1);
     expect((await db.query(`select purpose from orders where position_id = $1 and side = 'sell'`, [id])).map((x) => x.purpose)).toHaveLength(1);
   });
+  it('a test account sells at its own target while the main account waits', async () => {
+    await small(); await eng.ensureAccount('t-small-10', 'Ten', 'tournament', {}); const e = await eng.beginEntry({ accountId: 't-small-10', mint: MINT, symbol: 'TST', pool: null, dex: null, creator: null, decimals: 6, strategy: 'hybrid', recoveryPolicy: 'small', runnerProfile: 'balanced', sizeSol: 1, liquidityUsd: 60_000, entry: {} }); if ('rejected' in e) throw new Error(e.rejected);
+    const q = await pool.quote(SOL_MINT, MINT, toLamports(1)); await eng.settleEntry(e, q, q, null); s.smallWinPct = 60; pool.pump(1.2); expect((await step()).state).toBe('OPEN_UNRECOVERED'); await step(); const x = (await eng.get(e.positionId))!; expect(x.state).toBe('CLOSED'); expect(x.exitReason).toMatch(/^Small win/);
+  });
   it('follows the target in the settings', async () => { await small(); s.smallWinPct = 30; pool.pump(1.21); expect((await step()).state).toBe('OPEN_UNRECOVERED'); s.smallWinPct = 13; expect((await step()).state).toBe('CLOSED'); });
   it('keeps the normal stop loss', async () => { await small(); pool.pump(0.65); expect((await step()).exitReason).toMatch(/Stop loss/); });
 });

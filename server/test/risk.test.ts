@@ -1,3 +1,4 @@
+import { lowestLiquidity, trialRules } from '../src/engines/tournament.ts';
 import { describe, expect, it } from 'vitest';
 import { evaluateRisk, lossPauseUntil, type RiskInput } from '../src/engines/risk.ts';
 import { exitOk, frame, report, settings, signal } from './helpers.ts';
@@ -22,6 +23,11 @@ describe('risk gates', () => {
 describe('tournament-only rules', () => {
   it('do nothing for accounts without them', () => { expect(evaluateRisk(base({ alpha: 1, account: { ...base().account, lossPauseUntil: 9e15 } })).approved).toBe(true); });
   it('a minimum alpha refuses low and missing scores', () => { const rules = { minAlpha: 55 }; expect(failed(base({ rules, alpha: 54 }))).toEqual(['MIN_ALPHA']); expect(failed(base({ rules, alpha: null }))).toEqual(['MIN_ALPHA']); expect(evaluateRisk(base({ rules, alpha: 55 })).approved).toBe(true); expect(failed(base({ rules, alpha: 99, security: report({ verdict: 'REJECT' }) }))).toEqual(['SECURITY_VERDICT']); });
+  it('a liquidity limit of its own replaces the setting and nothing else', () => {
+    const s = settings({ minLiquidityUsd: 100_000 }); const f = frame({ liquidityUsd: 95_000 }); const rules = trialRules('t-small-90k'); expect(failed(base({ settings: s, frame: f }))).toEqual(['LIQUIDITY']); expect(evaluateRisk(base({ settings: s, frame: f, rules })).approved).toBe(true);
+    expect(failed(base({ settings: s, frame: frame({ liquidityUsd: 89_000 }), rules }))).toEqual(['LIQUIDITY']); expect(failed(base({ settings: s, frame: f, rules, security: report({ verdict: 'REJECT' }) }))).toEqual(['SECURITY_VERDICT']);
+    expect(lowestLiquidity({ minLiquidityUsd: 100_000, tournamentEnabled: true })).toBe(90_000); expect(lowestLiquidity({ minLiquidityUsd: 100_000, tournamentEnabled: false })).toBe(100_000); expect(lowestLiquidity({ minLiquidityUsd: 50_000, tournamentEnabled: true })).toBe(50_000); expect(trialRules('main')).toBeUndefined();
+  });
   it('two quick losses pause buying for an hour', () => {
     const M = 60_000; const x = (closed_at: number, loss = true) => ({ closed_at, loss }); expect(lossPauseUntil([x(100 * M), x(50 * M)])).toBe(160 * M); expect(lossPauseUntil([x(100 * M), x(39 * M)])).toBeNull(); expect(lossPauseUntil([x(100 * M), x(99 * M, false)])).toBeNull(); expect(lossPauseUntil([x(1)])).toBeNull();
     const i = base({ rules: { lossPause: true } }); expect(failed({ ...i, account: { ...i.account, lossPauseUntil: i.now + 1 } })).toEqual(['LOSS_PAUSE']); expect(evaluateRisk({ ...i, account: { ...i.account, lossPauseUntil: i.now } }).approved).toBe(true);

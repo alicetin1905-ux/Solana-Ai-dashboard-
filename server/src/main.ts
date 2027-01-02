@@ -50,7 +50,7 @@ const bt = new BacktestService(db, settings, () => u.solUsd); await bt.init(); c
 
 for (const n of await engine.reconcile()) events.emit('warn', 'RESTART_RECOVERY', n, null, null, 0);
 await engine.ensureAccount(MAIN, 'Main paper account', 'main', {});
-for (const v of VARIANTS) await engine.ensureAccount(v.id, v.name, 'tournament', { strategy: v.strategy, recovery: v.recovery, runner: v.runner, rules: v.rules, description: v.description });
+for (const v of VARIANTS) await engine.ensureAccount(v.id, v.name, 'tournament', { strategy: v.strategy ?? undefined, recovery: v.recovery, runner: v.runner, rules: v.rules, description: v.description });
 const heldMints = [...new Set((await engine.live()).map((p) => p.mint))]; u.held = new Set(heldMints);
 log.info({ restored: await u.restore(heldMints), openPositions: heldMints.length }, 'state restored');
 

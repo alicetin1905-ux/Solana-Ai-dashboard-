@@ -10,6 +10,7 @@ import type { Db } from '../db/client.ts';
 import { type Curve, curveOut, fitCurve } from '../engines/exitModel.ts';
 import type { Intel } from '../engines/intel.ts';
 import { buySellRatio, growthPct, volatility5m, volumeAcceleration, withdrawnPct } from '../engines/market.ts';
+import { trialRules } from '../engines/tournament.ts';
 import type { TokenState, Universe } from '../engines/universe.ts';
 import { bpsCut, txFee } from './fill.ts';
 import { isRecovered, type PaperEngine, type Pos, type SellPurpose } from './paperEngine.ts';
@@ -140,11 +141,12 @@ export class PositionManager {
     if (full === null) return;
     const mult = Number(full + p.recovered) / Number(p.cost); const held = (now - p.openedAt) / 60_000;
     if ((1 - mult) * 100 >= s.stopLossPct) { await this.sell(p, q.curve, p.held, 'exit', `Stop loss: exit value is ${fmt((1 - mult) * 100, 1)}% below cost`, false); return; }
-    if (takeAll(p.recoveryPolicy, mult, s.smallWinPct)) { await this.sell(p, q.curve, p.held, 'exit', `Small win: a full sale pays ${fmt((mult - 1) * 100, 1)}% more than the cost`, false); return; }
+    const winAt = trialRules(p.accountId)?.smallWinPct ?? s.smallWinPct;
+    if (takeAll(p.recoveryPolicy, mult, winAt)) { await this.sell(p, q.curve, p.held, 'exit', `Small win: a full sale pays ${fmt((mult - 1) * 100, 1)}% more than the cost`, false); return; }
     const below = restStop(p.recoveryPolicy, { cost: Number(p.cost), recovered: Number(p.recovered), heldShare: Number(p.held) / Number(p.initialRaw), netFullExit: Number(full) });
     if (below !== null) { await this.sell(p, q.curve, p.held, 'exit', `Profit protection: after the first sale, the rest fell ${fmt(below, 1)}% below what was paid`, false); return; }
     if (held >= s.maxHoldMinutes) { await this.sell(p, q.curve, p.held, 'exit', `No capital recovery within ${s.maxHoldMinutes} minutes`, false); return; }
-    const plan = planRecovery({ costLamports: p.cost, recoveredLamports: p.recovered, netFullExitLamports: full, stages: recoveryStages(p.recoveryPolicy, { volatility5mPct: vol, exitability: exitSc, verdict: sec?.verdict ?? null }, s.smallWinPct) });
+    const plan = planRecovery({ costLamports: p.cost, recoveredLamports: p.recovered, netFullExitLamports: full, stages: recoveryStages(p.recoveryPolicy, { volatility5mPct: vol, exitability: exitSc, verdict: sec?.verdict ?? null }, winAt) });
     if (main) this.agents.state('recovery', 'Monitoring position', `${p.symbol}: ${plan.reason}`);
     if (plan.action !== 'SELL') return;
     // One percent headroom so ordinary price movement during latency does not leave the recovery short.
